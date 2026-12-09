@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // 복사해 온 MediaPipe 실행 파일
+    "public/mediapipe/**",
   ]),
 ]);
 
