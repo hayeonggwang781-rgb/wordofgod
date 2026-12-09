@@ -41,3 +41,7 @@ yarn-error.log*
 next-env.d.ts
 !.env.example
 /public/mediapipe/wasm/
+
+# STT 비교 시험용 녹음 (저장소에 올리지 않음)
+/scripts/bakeoff-samples/*
+!/scripts/bakeoff-samples/.gitkeep

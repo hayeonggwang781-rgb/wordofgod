@@ -7,6 +7,11 @@
 > - Supabase 키는 모두 서버 전용(`SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`). 선생님 로그인도 서버에서 처리하므로 브라우저에 Supabase 키가 내려가지 않음.
 > - 통과한 아이가 있는 말씀은 삭제할 수 없게 함(통과 기록·달란트 보호).
 > - Next.js 16 규칙에 따라 `middleware.ts` 대신 `proxy.ts`.
+> - 주일 발표 보너스는 그 말씀을 통과한 아이에게만 줄 수 있게 함. 잘못 준 경우 취소 표시(기록은 남김).
+> - 매일 정리 작업에 안전망 추가: 어느 통과에도 연결되지 않은 녹음 파일(업로드 직후 오류 등)을 하루 뒤 삭제. 오래된 요청 제한 기록도 정리.
+> - 선생님 첫 화면에 '녹음 자동 삭제 작업 마지막 실행' 시각 표시(이틀 넘게 멈추면 경고).
+> - 음성 인식 비교 시험 스크립트 `npm run stt:bakeoff` 추가 (README 3장).
+> - 선생님 계정은 초대 메일 대신 대시보드에서 직접 만들기(비밀번호 설정 화면을 두지 않음).
 > 표시 규칙: ✅ 공식 문서로 확인함 · 🔶 검색 결과(2차 자료)로만 확인함 · ❓ 확인하지 못함
 
 ---
@@ -296,7 +301,7 @@ interface SttProvider {
 └─ .gitignore                    # .env* 제외
 ```
 
-환경 변수(값은 저장소에 올리지 않음): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`(선생님 화면 전용), `SUPABASE_SERVICE_ROLE_KEY`, `KID_SESSION_SECRET`, `CRON_SECRET`, `STT_PROVIDER`, 서비스별 STT 키.
+환경 변수(값은 저장소에 올리지 않음): `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`(모두 서버 전용), `KID_SESSION_SECRET`, `CRON_SECRET`, `STT_PROVIDER`, 서비스별 STT 키. 목록과 설명은 README 2-2.
 
 ---
 
