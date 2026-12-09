@@ -1,0 +1,87 @@
+import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { currentWeekStart, formatWeekRange } from "@/lib/week";
+import type { AppSettingsRow } from "@/lib/types";
+
+/** 아이에게 보여 줄 말씀 1개. 통과 전에는 장·절(reference)이 없다. */
+export type KidVerseItem = {
+  id: string;
+  title: string; // "이번 주 말씀 1" / "지난 말씀"
+  preview: string; // 본문 첫 낱말들 (연습 화면에서 어차피 보이는 내용)
+  talent: number;
+  weekLabel: string;
+  isThisWeek: boolean;
+  passed: boolean;
+  reference: string | null; // 통과했고 장·절 맞히기 단계가 남지 않았을 때만
+  guessPassId: string | null; // 장·절 맞히기가 남아 있으면 그 통과 id
+};
+
+type PassLite = {
+  id: string;
+  verse_id: string;
+  kind: string;
+  passed_at: string;
+  reference_guessed_at: string | null;
+  revoked_at: string | null;
+};
+
+export function previewOf(body: string): string {
+  const words = body.trim().split(/\s+/);
+  return words.slice(0, 2).join(" ") + (words.length > 2 ? " …" : "");
+}
+
+/** 아이가 볼 수 있는 말씀(공개 주간이 이번 주이거나 지난 주) */
+export async function loadKidVerses(
+  admin: SupabaseClient,
+  childId: string,
+  settings: AppSettingsRow,
+): Promise<{ thisWeek: KidVerseItem[]; past: KidVerseItem[] }> {
+  const week = currentWeekStart();
+  const [{ data: verses, error }, { data: passes }, { data: refBonus }] = await Promise.all([
+    admin
+      .from("verses")
+      .select("id, body, talent, publish_week_start, reference_label, created_at")
+      .lte("publish_week_start", week)
+      .order("publish_week_start", { ascending: false })
+      .order("created_at"),
+    admin
+      .from("passes")
+      .select("id, verse_id, kind, passed_at, reference_guessed_at, revoked_at")
+      .eq("child_id", childId)
+      .is("revoked_at", null)
+      .order("passed_at", { ascending: false }),
+    admin
+      .from("talent_ledger")
+      .select("verse_id")
+      .eq("child_id", childId)
+      .eq("reason", "reference_bonus")
+      .is("revoked_at", null),
+  ]);
+  if (error) throw new Error("말씀을 불러오지 못했습니다.");
+
+  const latestPass = new Map<string, PassLite>();
+  for (const p of (passes ?? []) as PassLite[]) if (!latestPass.has(p.verse_id)) latestPass.set(p.verse_id, p);
+  const bonusDone = new Set((refBonus ?? []).map((r) => r.verse_id as string));
+
+  const thisWeek: KidVerseItem[] = [];
+  const past: KidVerseItem[] = [];
+  for (const v of verses ?? []) {
+    const pass = latestPass.get(v.id);
+    const guessPending =
+      !!pass && settings.reference_bonus_enabled && !bonusDone.has(v.id) && !pass.reference_guessed_at;
+    const isThisWeek = v.publish_week_start === week;
+    const list = isThisWeek ? thisWeek : past;
+    list.push({
+      id: v.id,
+      title: isThisWeek ? `이번 주 말씀 ${thisWeek.length + 1}` : "지난 말씀",
+      preview: previewOf(v.body),
+      talent: v.talent,
+      weekLabel: formatWeekRange(v.publish_week_start),
+      isThisWeek,
+      passed: !!pass,
+      reference: pass && !guessPending ? v.reference_label : null,
+      guessPassId: guessPending ? pass!.id : null,
+    });
+  }
+  return { thisWeek, past };
+}
