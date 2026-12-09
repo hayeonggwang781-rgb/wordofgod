@@ -8,6 +8,10 @@ const LINKS = [
   { href: "/teacher/children", label: "아이" },
   { href: "/teacher/classes", label: "반" },
   { href: "/teacher/verses", label: "말씀" },
+  { href: "/teacher/passes", label: "통과" },
+  { href: "/teacher/recordings", label: "녹음" },
+  { href: "/teacher/talents", label: "달란트" },
+  { href: "/teacher/settings", label: "설정" },
 ];
 
 export function TeacherNav() {
