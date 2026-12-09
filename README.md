@@ -48,11 +48,17 @@ supabase/tests/                DB 테스트 (로컬 Postgres)
 3. **공개 가입 끄기**: Authentication 설정에서 "새 사용자 가입 허용(Allow new users to sign up)"을 끕니다.
    - 화면 이름은 Supabase 대시보드 개편에 따라 다를 수 있습니다(이 문서 작성 시 직접 확인하지 못함).
    - 혹시 가입이 열려 있어도, `teachers` 표에 등록되지 않은 계정은 선생님 화면과 데이터에 접근할 수 없습니다(이중 안전장치).
-4. **선생님 계정 만들기**: Authentication → Users → "Add user"에서 이메일·비밀번호로 사용자를 만들고(이메일 확인 자동 처리 선택), SQL Editor에서 선생님으로 등록합니다.
-   ```sql
-   insert into public.teachers (user_id, display_name)
-   select id, '김OO 선생님' from auth.users where email = '선생님이메일@example.com';
-   ```
+4. **관리자 계정 1개 만들기** (선생님 화면은 이 계정 하나로 씁니다)
+   1. Authentication → Users → "Add user"에서 이메일·비밀번호로 사용자를 만듭니다(이메일 확인 자동 처리 선택).
+   2. SQL Editor에서 아래 한 줄을 실행해 관리자로 등록합니다(이메일만 바꾸기).
+      ```sql
+      insert into public.teachers (user_id, display_name)
+      select id, '관리자' from auth.users where email = '관리자이메일@example.com';
+      ```
+   - 다른 선생님도 같은 계정으로 로그인해 함께 쓸 수 있습니다(동시 로그인 가능).
+   - 비밀번호는 길고 추측하기 어렵게 정하고, 계정을 아는 선생님이 바뀌면 바꿔 주세요(Authentication → Users에서 변경).
+   - 공유 계정이므로 '누가' 통과를 취소했는지는 구분되지 않습니다. 취소 이유 칸에 이름을 함께 적는 것을 권합니다.
+   - 나중에 선생님별 계정이 필요해지면 같은 방법으로 사람을 추가하기만 하면 됩니다(코드 변경 없음).
    - 이 앱에는 초대 메일로 비밀번호를 정하는 화면이 없으므로, 초대(Invite) 대신 "직접 만들기"를 쓰세요.
 5. **Project Settings → API Keys**에서 프로젝트 주소, Publishable key, Secret key를 확인해 둡니다(아래 환경 변수에 넣음).
 
@@ -111,7 +117,7 @@ Supabase 무료 프로젝트는 일정 기간(공식 문서 기준 7일) DB 활�
 
 ## 4. 처음 쓰는 순서 (선생님)
 
-1. `/teacher/login`에서 로그인
+1. `/teacher/login`에서 관리자 계정으로 로그인
 2. **반** 만들기 → **아이** 등록(이름·반). 부모님 동의를 받은 아이만 "부모님 동의 받음"을 체크합니다. 체크하지 않은 아이는 테스트를 시작할 수 없습니다.
 3. **말씀** 등록: 개역한글 본문을 **한 글자도 바꾸지 말고** 그대로 붙여 넣고, 책·장·절, 달란트, 게시 주(주일 날짜)를 정합니다.
 4. 아이들에게 사이트 주소를 알려 줍니다. 아이는 첫 화면에서 이름만 입력합니다.

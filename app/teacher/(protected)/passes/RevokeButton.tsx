@@ -24,7 +24,7 @@ export function RevokeButton({ passId, label }: { passId: string; label: string 
       }}
     >
       <input type="hidden" name="id" value={passId} />
-      <input name="reason" required maxLength={200} placeholder="취소 이유 (예: 대리 암송 확인)" className={`${inputClass} max-w-xs text-sm`} />
+      <input name="reason" required maxLength={200} placeholder="취소 이유와 이름 (예: 대리 암송 확인 - 김OO)" className={`${inputClass} max-w-xs text-sm`} />
       <SubmitButton variant="danger" pendingText="취소 중…">취소하기</SubmitButton>
       <button type="button" onClick={() => setOpen(false)} className="text-sm text-stone-500">닫기</button>
       <div className="w-full"><FormMessage state={state} /></div>
