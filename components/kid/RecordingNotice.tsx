@@ -4,8 +4,12 @@ export const RECORDING_NOTICE =
 
 export function RecordingNotice() {
   return (
-    <p className="rounded-2xl bg-sky-50 p-4 text-[15px] leading-relaxed text-sky-900" data-testid="recording-notice">
-      {RECORDING_NOTICE}
+    <p
+      className="flex gap-3 rounded-3xl border-2 border-sky2-100 bg-sky2-50 p-4 text-[15px] leading-relaxed text-sky2-800"
+      data-testid="recording-notice"
+    >
+      <span aria-hidden className="text-xl leading-none">🔒</span>
+      <span>{RECORDING_NOTICE}</span>
     </p>
   );
 }

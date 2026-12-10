@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { kidFetch } from "@/lib/kid/client";
 import { PRACTICE_STAGES, chooseHidden, tokenize } from "@/lib/practice";
-import { BigButton, ErrorBox, Loading } from "@/components/kid/ui";
+import { BigButton, ErrorBox, Loading, buttonClass } from "@/components/kid/ui";
 import { BibleSourceNote } from "@/components/common/BibleSourceNote";
 
 type Data = { id: string; body: string; translation: string; sourceLabel: string; talent: number };
@@ -42,26 +42,43 @@ export function Practice({ verseId }: { verseId: string }) {
 
   return (
     <div className="space-y-5">
-      <div className="flex gap-1" aria-label="연습 단계">
+      {/* 단계 표시: 지난 단계는 풀빛 ✓, 지금 단계는 꿀색 */}
+      <ol className="flex items-center" aria-label={`연습 ${stage + 1}단계 / ${PRACTICE_STAGES.length}단계`}>
         {PRACTICE_STAGES.map((_, i) => (
-          <div key={i} className={`h-2 flex-1 rounded-full ${i <= stage ? "bg-amber-500" : "bg-amber-100"}`} />
+          <li key={i} className="flex flex-1 items-center last:flex-none">
+            <span
+              className={`grid h-9 w-9 shrink-0 place-items-center rounded-full font-display text-base ${
+                i < stage
+                  ? "bg-meadow-400 text-white"
+                  : i === stage
+                    ? "bg-honey-400 text-honey-900 ring-4 ring-honey-100"
+                    : "bg-white text-stone-400"
+              }`}
+            >
+              {i < stage ? "✓" : i + 1}
+            </span>
+            {i < PRACTICE_STAGES.length - 1 && <span className={`mx-1 h-1 flex-1 rounded-full ${i < stage ? "bg-meadow-200" : "bg-white"}`} />}
+          </li>
         ))}
-      </div>
+      </ol>
       <div>
-        <p className="text-lg font-extrabold text-amber-700">{s.title}</p>
+        <p className="font-display text-2xl text-honey-700">{s.title}</p>
         <p className="text-stone-600">{s.hint}</p>
       </div>
 
-      <div className="rounded-3xl bg-white p-5 text-2xl leading-loose shadow-sm">
+      <div className="relative rounded-[1.75rem] bg-white px-5 pb-6 pt-7 text-2xl leading-[2.4] shadow-sm">
+        {/* 책갈피 장식 */}
+        <span aria-hidden className="absolute -top-1 right-6 h-8 w-5 rounded-b-sm bg-meadow-400 [clip-path:polygon(0_0,100%_0,100%_100%,50%_75%,0_100%)]" />
         {tokens.map((t, i) => {
-          if (!t.isWord || !hidden.has(t.wordIndex) || peek === t.wordIndex) return <span key={i}>{t.text}</span>;
+          if (!t.isWord || !hidden.has(t.wordIndex)) return <span key={i}>{t.text}</span>;
+          if (peek === t.wordIndex) return <span key={i} className="rounded-lg bg-honey-100 px-0.5">{t.text}</span>;
           return (
             <button
               key={i}
               type="button"
               onClick={() => setPeek(t.wordIndex)}
               aria-label="가려진 낱말 잠깐 보기"
-              className="mx-0.5 inline-block rounded-md border-b-4 border-amber-400 bg-amber-50 align-baseline text-transparent"
+              className="mx-0.5 inline-block rounded-xl border-2 border-dashed border-honey-300 bg-honey-50 align-baseline leading-normal text-transparent"
             >
               {t.text}
             </button>
@@ -75,14 +92,14 @@ export function Practice({ verseId }: { verseId: string }) {
         {last ? (
           <BigButton variant="secondary" onClick={() => setShuffle(shuffle + 1)}>한 번 더</BigButton>
         ) : (
-          <BigButton onClick={() => setStage(stage + 1)}>다음 단계</BigButton>
+          <BigButton variant="meadow" onClick={() => setStage(stage + 1)}>다음 단계</BigButton>
         )}
       </div>
       {stage > 0 && !last && (
-        <button type="button" className="w-full py-2 text-amber-800" onClick={() => setShuffle(shuffle + 1)}>빈칸 다시 섞기</button>
+        <button type="button" className="w-full py-2 font-display text-lg text-honey-700" onClick={() => setShuffle(shuffle + 1)}>빈칸 다시 섞기</button>
       )}
       {last && (
-        <a href={`/verses/${verseId}/test`} className="block rounded-2xl bg-amber-500 py-4 text-center text-lg font-bold text-white shadow-sm active:bg-amber-600">
+        <a href={`/verses/${verseId}/test`} className={buttonClass("primary")}>
           다 외웠어요! 테스트하러 가기
         </a>
       )}

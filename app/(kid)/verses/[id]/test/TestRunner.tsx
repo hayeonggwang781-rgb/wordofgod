@@ -6,7 +6,9 @@ import { Cues } from "@/lib/recording/sounds";
 import { VoiceRecorder, isRecordingSupported, stopStream } from "@/lib/recording/recorder";
 import { EyeWatcher, createEyePolicy, type EyeState } from "@/lib/camera/eye-watcher";
 import type { Segment } from "@/lib/scoring";
-import { BigButton, ErrorBox, Loading } from "@/components/kid/ui";
+import { BigButton, ErrorBox, Loading, buttonClass } from "@/components/kid/ui";
+import { Lamb } from "@/components/kid/Lamb";
+import { Coin } from "@/components/kid/Coin";
 import { RecordingNotice } from "@/components/kid/RecordingNotice";
 import { DiffView } from "@/components/kid/DiffView";
 import { ReferenceGuess } from "@/components/kid/ReferenceGuess";
@@ -258,8 +260,8 @@ export function TestRunner({ verseId }: { verseId: string }) {
   return (
     <div className="space-y-5">
       <header>
-        <p className="text-sm font-semibold text-amber-700">{info.verse.title}</p>
-        <h1 className="text-2xl font-extrabold">테스트하기</h1>
+        <p className="font-display text-base text-honey-700">{info.verse.title}</p>
+        <h1 className="font-display text-3xl">테스트하기</h1>
       </header>
 
       {phase.t === "intro" && (
@@ -268,7 +270,10 @@ export function TestRunner({ verseId }: { verseId: string }) {
             <ErrorBox message="부모님 동의가 필요해요. 선생님께 말씀드려 주세요." />
           ) : (
             <>
-              <ul className="space-y-2 rounded-3xl bg-white p-5 text-base leading-relaxed shadow-sm">
+              <div className="flex justify-center">
+                <Lamb mood="listen" size={104} />
+              </div>
+              <ul className="space-y-2.5 rounded-[1.75rem] bg-white p-5 text-base leading-relaxed shadow-sm [&>li]:pl-1">
                 <li>✔ 시작을 누르면 바로 녹음이 시작돼요.</li>
                 <li>✔ 성경을 보지 말고 외워서 또박또박 말해요.</li>
                 <li>✔ 시간 안에 끝까지 말해요.</li>
@@ -283,18 +288,19 @@ export function TestRunner({ verseId }: { verseId: string }) {
                 )}
               </ul>
               <RecordingNotice />
-              <BigButton onClick={start}>🎤 시작</BigButton>
+              <BigButton onClick={start}><MicIcon /> 시작</BigButton>
             </>
           )}
-          <a href={`/verses/${verseId}/practice`} className="block py-2 text-center font-medium text-amber-800">연습 더 하기</a>
+          <a href={`/verses/${verseId}/practice`} className="block py-2 text-center font-display text-lg text-honey-700">연습 더 하기</a>
         </div>
       )}
 
       {phase.t === "preparing" && <Loading text={phase.msg} />}
 
       {phase.t === "calibrating" && (
-        <div className="space-y-4 text-center">
-          <p className="text-2xl font-extrabold">눈을 감아 보세요</p>
+        <div className="space-y-3 text-center">
+          <div className="flex justify-center"><Lamb mood="sleep" size={110} /></div>
+          <p className="font-display text-3xl">눈을 감아 보세요</p>
           <p className="text-stone-600">눈을 감으면 &lsquo;띵&rsquo; 소리가 나고 녹음이 시작돼요.</p>
           <EyeBadge state={eyeState} />
         </div>
@@ -312,22 +318,27 @@ export function TestRunner({ verseId }: { verseId: string }) {
 
       {phase.t === "recording" && (
         <div className="space-y-5">
-          <div className="text-center">
-            <p className="text-lg font-bold text-rose-600">● 녹음 중</p>
-            <p className="text-6xl font-extrabold tabular-nums">{remaining}</p>
-            <p className="text-stone-500">초 남았어요</p>
+          <div className="flex flex-col items-center text-center">
+            <p className="mb-4 font-display text-lg text-rose-500">● 녹음 중</p>
+            <div className="relative grid h-32 w-32 place-items-center">
+              <span aria-hidden className="anim-ring absolute inset-0 rounded-full bg-rose-200" />
+              <span className="relative grid h-28 w-28 place-items-center rounded-full bg-white shadow-sm">
+                <span className="font-display text-5xl tabular-nums text-bark">{remaining}</span>
+              </span>
+            </div>
+            <p className="mt-2 font-display text-lg text-stone-500">초 남았어요</p>
           </div>
-          <div className="h-3 overflow-hidden rounded-full bg-stone-200" aria-hidden>
-            <div className="h-full bg-green-500 transition-[width] duration-100" style={{ width: `${Math.round(level * 100)}%` }} />
+          <div className="h-3 overflow-hidden rounded-full bg-white" aria-hidden>
+            <div className="h-full rounded-full bg-meadow-400 transition-[width] duration-100" style={{ width: `${Math.round(level * 100)}%` }} />
           </div>
           {phase.camera ? (
             <div className="space-y-2 text-center">
-              <p className="text-xl font-bold">눈을 감고 외워요</p>
+              <p className="font-display text-2xl">눈을 감고 외워요</p>
               <p className="text-stone-600">다 외웠으면 조용히 기다리면 끝나요.</p>
               <EyeBadge state={eyeState} />
             </div>
           ) : (
-            <p className="text-center text-xl font-bold">외운 말씀을 말해 주세요</p>
+            <p className="text-center font-display text-2xl">외운 말씀을 말해 주세요</p>
           )}
           <RecordingNotice />
           {!phase.camera && <BigButton onClick={() => void finish(phase.attemptId)}>다 외웠어요</BigButton>}
@@ -337,8 +348,9 @@ export function TestRunner({ verseId }: { verseId: string }) {
       {phase.t === "grading" && <Loading text="잘 외웠는지 확인하고 있어요…" />}
 
       {phase.t === "eyes-opened" && (
-        <div className="space-y-4 text-center">
-          <p className="text-2xl font-extrabold">{phase.reason === "open" ? "눈을 떴어요!" : "얼굴이 잘 안 보였어요"}</p>
+        <div className="space-y-3 text-center">
+          <div className="flex justify-center"><Lamb mood="oops" size={110} /></div>
+          <p className="font-display text-3xl">{phase.reason === "open" ? "눈을 떴어요!" : "얼굴이 잘 안 보였어요"}</p>
           <p className="text-stone-600">
             {phase.reason === "open" ? "눈을 감고 다시 도전해 볼까요?" : "얼굴이 화면에 나오게 하고 다시 도전해 볼까요?"}
           </p>
@@ -367,7 +379,7 @@ function EyeBadge({ state }: { state: EyeState | null }) {
     open: { text: "눈을 떴어요", cls: "bg-rose-100 text-rose-700" },
     "no-face": { text: "얼굴이 안 보여요", cls: "bg-stone-200 text-stone-700" },
   }[state];
-  return <span className={`inline-block rounded-full px-4 py-1 font-bold ${map.cls}`}>{map.text}</span>;
+  return <span className={`inline-block rounded-full px-4 py-1.5 font-display text-lg ${map.cls}`}>{map.text}</span>;
 }
 
 function Result({ r, verseId, onRetry }: { r: SubmitRes; verseId: string; onRetry: () => void }) {
@@ -377,15 +389,14 @@ function Result({ r, verseId, onRetry }: { r: SubmitRes; verseId: string; onRetr
   if (!r.passed) {
     return (
       <div className="space-y-4">
-        <div className="rounded-3xl bg-white p-5 text-center shadow-sm">
-          <p className="text-2xl font-extrabold">아쉬워요! 조금만 더 해 봐요</p>
-          <p className="mt-2 text-stone-600">
-            맞힌 정도 <b className="text-xl text-stone-800">{r.scorePercent}%</b> · 통과하려면 {r.thresholdPercent}%
-          </p>
+        <div className="anim-pop rounded-[1.75rem] bg-white p-5 text-center shadow-sm">
+          <div className="flex justify-center"><Lamb mood="hello" size={96} /></div>
+          <p className="mt-1 font-display text-2xl">아쉬워요! 조금만 더 해 봐요</p>
+          <ScoreBar score={r.scorePercent} threshold={r.thresholdPercent} />
         </div>
         <DiffView segments={r.segments} />
         <BigButton onClick={onRetry}>다시 도전</BigButton>
-        <a href={`/verses/${verseId}/practice`} className="block rounded-2xl border-2 border-stone-200 bg-white py-4 text-center text-lg font-bold">
+        <a href={`/verses/${verseId}/practice`} className={buttonClass("meadow")}>
           연습하러 가기
         </a>
       </div>
@@ -394,14 +405,24 @@ function Result({ r, verseId, onRetry }: { r: SubmitRes; verseId: string; onRetr
 
   return (
     <div className="space-y-4">
-      <div className="rounded-3xl bg-amber-500 p-6 text-center text-white shadow">
-        <p className="text-3xl font-extrabold">🎉 통과!</p>
-        <p className="mt-1 text-lg">맞힌 정도 {r.scorePercent}%</p>
-        {reference && <p className="mt-3 text-2xl font-extrabold">{reference}</p>}
-        {r.talents.map((t) => (
-          <p key={t.reason} className="mt-1 text-lg font-bold">{TALENT_LABEL[t.reason] ?? t.reason} +{t.amount}</p>
-        ))}
-        {r.kind === "review" && r.talents.length === 0 && <p className="mt-2">다시 외웠어요! 정말 잘했어요.</p>}
+      <div className="anim-pop rounded-[1.75rem] border-2 border-honey-200 bg-honey-50 p-6 text-center shadow-sm">
+        <div className="flex justify-center"><Lamb mood="happy" size={120} /></div>
+        <p className="font-display text-4xl text-honey-700">통과!</p>
+        <p className="mt-1 text-stone-600">맞힌 정도 {r.scorePercent}% · 정말 잘 외웠어요</p>
+        {reference && (
+          <p className="mx-auto mt-4 w-fit rounded-2xl bg-white px-5 py-2 font-display text-2xl text-bark shadow-sm">{reference}</p>
+        )}
+        {r.talents.length > 0 && (
+          <ul className="mt-4 space-y-1.5">
+            {r.talents.map((t) => (
+              <li key={t.reason} className="flex items-center justify-center gap-2 font-display text-xl text-honey-900">
+                <Coin size={26} />
+                {TALENT_LABEL[t.reason] ?? t.reason} +{t.amount}
+              </li>
+            ))}
+          </ul>
+        )}
+        {r.kind === "review" && r.talents.length === 0 && <p className="mt-3">다시 외웠어요! 정말 잘했어요.</p>}
       </div>
 
       {/* 맞히기 결과(정답·보너스)를 보여 줘야 하므로 장·절이 공개된 뒤에도 남겨 둔다 */}
@@ -410,14 +431,39 @@ function Result({ r, verseId, onRetry }: { r: SubmitRes; verseId: string; onRetr
       )}
 
       {hasMistakes && (
-        <details className="rounded-2xl bg-white p-3">
-          <summary className="cursor-pointer font-medium">조금 다르게 말한 곳 보기</summary>
+        <details className="rounded-3xl bg-white p-4">
+          <summary className="cursor-pointer font-display text-lg">조금 다르게 말한 곳 보기</summary>
           <div className="mt-3"><DiffView segments={r.segments} /></div>
         </details>
       )}
 
-      <a href="/verses" className="block rounded-2xl bg-white py-4 text-center text-lg font-bold shadow-sm">다른 말씀 보기</a>
-      <a href="/me" className="block py-2 text-center font-medium text-amber-800">내 달란트 보기</a>
+      <a href="/verses" className={buttonClass("secondary")}>다른 말씀 보기</a>
+      <a href="/me" className="block py-2 text-center font-display text-lg text-honey-700">내 달란트 보기</a>
     </div>
+  );
+}
+
+/** 맞힌 정도 막대: 통과 기준 위치에 깃발 */
+function ScoreBar({ score, threshold }: { score: number; threshold: number }) {
+  return (
+    <div className="mt-4 text-left">
+      <div className="relative h-4 rounded-full bg-stone-100">
+        <div className="h-full rounded-full bg-honey-300" style={{ width: `${Math.min(100, Math.max(3, score))}%` }} />
+        <div className="absolute -top-1.5 h-7 w-1 rounded bg-meadow-600" style={{ left: `calc(${threshold}% - 2px)` }} aria-hidden />
+      </div>
+      <div className="mt-2 flex justify-between text-sm text-stone-600">
+        <span>맞힌 정도 <b className="font-display text-lg text-bark">{score}%</b></span>
+        <span className="text-meadow-800">통과하려면 {threshold}%</span>
+      </div>
+    </div>
+  );
+}
+
+function MicIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+      <rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" stroke="none" />
+      <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" />
+    </svg>
   );
 }

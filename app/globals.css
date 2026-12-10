@@ -2,6 +2,31 @@
 
 @theme inline {
   --font-sans: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
+  --font-display: "Jua", "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
+}
+
+/* 아이 화면 색: 꿀색(주 버튼) · 풀빛(연습·통과) · 하늘빛(안내) */
+@theme {
+  --color-cream: #fff8e7;
+  --color-honey-50: #fffaeb;
+  --color-honey-100: #fff1c9;
+  --color-honey-200: #ffe49a;
+  --color-honey-300: #ffd66b;
+  --color-honey-400: #ffc845;
+  --color-honey-600: #e8a317;
+  --color-honey-700: #b97a0c;
+  --color-honey-900: #5b3a12;
+  --color-meadow-50: #f1faf2;
+  --color-meadow-100: #e3f4e6;
+  --color-meadow-200: #c6e8cc;
+  --color-meadow-400: #86c995;
+  --color-meadow-600: #4a9a62;
+  --color-meadow-800: #2f6b42;
+  --color-sky2-50: #eef7fd;
+  --color-sky2-100: #dcf0fb;
+  --color-sky2-300: #a5d4f0;
+  --color-sky2-800: #24577a;
+  --color-bark: #4a3a2a;
 }
 
 html {
@@ -11,4 +36,33 @@ html {
 body {
   font-family: var(--font-sans);
   word-break: keep-all;
+}
+
+/* 아이 화면 배경: 크림색 위에 아주 옅은 하늘빛·햇빛 */
+.kid-bg {
+  background:
+    radial-gradient(circle at 92% -4%, #e2f1fb 0, rgba(226, 241, 251, 0) 38%),
+    radial-gradient(circle at -12% 22%, #fff0c7 0, rgba(255, 240, 199, 0) 34%),
+    var(--color-cream);
+  color: var(--color-bark);
+}
+
+/* 부드러운 움직임 (움직임 줄이기 설정을 켠 기기에서는 끔) */
+@keyframes lamb-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+@keyframes pop-in {
+  0% { transform: scale(0.85); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+@keyframes soft-ring {
+  0% { transform: scale(1); opacity: 0.45; }
+  100% { transform: scale(1.22); opacity: 0; }
+}
+.anim-bob { animation: lamb-bob 2.4s ease-in-out infinite; }
+.anim-pop { animation: pop-in 0.45s ease-out both; }
+.anim-ring { animation: soft-ring 1.8s ease-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .anim-bob, .anim-pop, .anim-ring { animation: none; }
 }

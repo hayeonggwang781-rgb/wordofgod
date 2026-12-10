@@ -57,14 +57,42 @@ export default async function PassesPage(props: PageProps<"/teacher/passes">) {
         <Link href={link(addDays(week, -7))} className="rounded-lg border px-3 py-1">← 지난주</Link>
         <span className="font-semibold">{formatWeekRange(week)}</span>
         <Link href={link(addDays(week, 7))} className="rounded-lg border px-3 py-1">다음주 →</Link>
-        <span className="mx-2 text-stone-300">|</span>
+        <span className="mx-2 hidden text-stone-300 sm:inline">|</span>
         <Link href={link(week, "")} className={`rounded-lg px-3 py-1 ${!classId ? "bg-amber-600 text-white" : "border"}`}>전체</Link>
         {classes.map((c) => (
           <Link key={c.id} href={link(week, c.id)} className={`rounded-lg px-3 py-1 ${classId === c.id ? "bg-amber-600 text-white" : "border"}`}>{c.name}</Link>
         ))}
       </div>
 
-      <div className="overflow-x-auto rounded-2xl bg-white shadow-sm">
+      {/* 휴대폰: 카드 목록 */}
+      <ul className="space-y-2 sm:hidden">
+        {rows.map((r) => (
+          <li key={r.id} className={`rounded-2xl bg-white p-4 shadow-sm ${r.revoked_at ? "text-stone-400" : ""}`}>
+            <div className="flex items-baseline justify-between gap-2">
+              <p>
+                <span className="font-semibold">{r.children?.name ?? "(삭제됨)"}</span>
+                <span className="ml-1 text-xs text-stone-500">{r.children ? className.get(r.children.class_id) : ""}</span>
+              </p>
+              <span className="text-sm font-semibold">{percent(r.score)}</span>
+            </div>
+            <p className="mt-1 text-sm">
+              {r.verses?.reference_label}
+              {r.kind === "review" && <span className="ml-1 rounded bg-sky-100 px-1.5 text-xs text-sky-800">복습</span>}
+            </p>
+            <p className="mt-1 text-xs text-stone-500">{formatKstDateTime(r.passed_at)} · 도전 {r.attempt_count}번</p>
+            <div className="mt-2">
+              {r.revoked_at ? (
+                <span className="text-xs">취소됨 · {r.revoke_reason}</span>
+              ) : (
+                <RevokeButton passId={r.id} label={`${r.children?.name ?? ""} · ${r.verses?.reference_label ?? ""}`} />
+              )}
+            </div>
+          </li>
+        ))}
+        {!rows.length && <li className="rounded-2xl bg-white p-6 text-center text-stone-500 shadow-sm">이 주에 통과한 기록이 없습니다.</li>}
+      </ul>
+
+      <div className="hidden overflow-x-auto rounded-2xl bg-white shadow-sm sm:block">
         <table className="w-full min-w-[640px] text-sm">
           <thead className="bg-stone-100 text-left text-stone-600">
             <tr>

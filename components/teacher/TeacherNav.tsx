@@ -17,14 +17,15 @@ const LINKS = [
 export function TeacherNav() {
   const pathname = usePathname();
   return (
-    <nav className="flex gap-1 overflow-x-auto">
+    // 휴대폰: 4칸씩 두 줄로 모두 보이게 / 넓은 화면: 한 줄
+    <nav className="grid w-full grid-cols-4 gap-1 sm:flex sm:w-auto">
       {LINKS.map((l) => {
         const active = l.href === "/teacher" ? pathname === "/teacher" : pathname.startsWith(l.href);
         return (
           <Link
             key={l.href}
             href={l.href}
-            className={`whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium ${
+            className={`whitespace-nowrap rounded-lg px-3 py-2 text-center text-sm font-medium ${
               active ? "bg-amber-600 text-white" : "text-stone-700 hover:bg-amber-100"
             }`}
           >

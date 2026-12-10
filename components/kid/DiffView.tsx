@@ -11,7 +11,7 @@ export function DiffView({ segments }: { segments: Segment[] }) {
   const has = (s: Segment["status"]) => segments.some((x) => x.status === s);
   return (
     <div>
-      <p className="whitespace-pre-wrap rounded-3xl bg-white p-5 text-xl leading-loose shadow-sm">
+      <p className="whitespace-pre-wrap rounded-[1.75rem] bg-white p-5 text-xl leading-loose shadow-sm">
         {segments.map((s, i) =>
           s.status === "ok" ? <span key={i}>{s.text}</span> : (
             <span key={i} className={STYLE[s.status]} data-status={s.status}>

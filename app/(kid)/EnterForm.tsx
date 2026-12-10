@@ -51,13 +51,13 @@ export function EnterForm() {
   if (classes) {
     return (
       <div className="space-y-3">
-        <p className="text-center text-lg font-semibold">{name} 친구, 어느 반이에요?</p>
+        <p className="text-center font-display text-2xl">{name} 친구, 어느 반이에요?</p>
         {classes.map((c) => (
           <BigButton key={c.id} variant="secondary" disabled={busy} onClick={() => login(c.id)}>
             {c.name}
           </BigButton>
         ))}
-        <button type="button" className="w-full py-2 text-stone-500" onClick={() => setClasses(null)}>
+        <button type="button" className="w-full py-2 font-display text-lg text-stone-500" onClick={() => setClasses(null)}>
           이름 다시 쓰기
         </button>
       </div>
@@ -72,7 +72,7 @@ export function EnterForm() {
         login();
       }}
     >
-      <label htmlFor="kid-name" className="block text-center text-lg font-semibold">
+      <label htmlFor="kid-name" className="block text-center font-display text-2xl">
         내 이름을 적어 주세요
       </label>
       <input
@@ -81,11 +81,11 @@ export function EnterForm() {
         onChange={(e) => setName(e.target.value)}
         maxLength={20}
         autoComplete="off"
-        className="w-full rounded-2xl border-2 border-amber-200 bg-white px-4 py-4 text-center text-2xl focus:border-amber-500 focus:outline-none"
+        className="w-full rounded-2xl border-2 border-honey-200 bg-honey-50 px-4 py-4 text-center text-2xl focus:border-honey-400 focus:bg-white focus:outline-none"
         placeholder="예: 김하늘"
       />
       <BigButton type="submit" disabled={busy}>{busy ? "확인 중…" : "들어가기"}</BigButton>
-      {message && <p className="text-center text-base text-rose-700">{message}</p>}
+      {message && <p className="rounded-2xl bg-rose-50 p-3 text-center text-base text-rose-700" role="alert">{message}</p>}
     </form>
   );
 }
