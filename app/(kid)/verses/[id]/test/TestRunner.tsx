@@ -12,6 +12,7 @@ import { Coin } from "@/components/kid/Coin";
 import { RecordingNotice } from "@/components/kid/RecordingNotice";
 import { DiffView } from "@/components/kid/DiffView";
 import { ReferenceGuess } from "@/components/kid/ReferenceGuess";
+import { DEFAULT_MASK, MaskOverlay, MaskPicker, loadMask, saveMask, type MaskId } from "@/components/kid/MaskFrame";
 import { TALENT_LABEL, type TalentGain } from "@/components/kid/talents";
 import { BibleSourceNote } from "@/components/common/BibleSourceNote";
 
@@ -59,6 +60,11 @@ export function TestRunner({ verseId }: { verseId: string }) {
   const [remaining, setRemaining] = useState(0);
   const [level, setLevel] = useState(0);
   const [eyeState, setEyeState] = useState<EyeState | null>(null);
+
+  // 카메라 확인 때 쓰는 캐릭터 가면 (이 휴대폰에만 기억)
+  // (가면은 말씀 정보를 받아 온 뒤에야 화면에 나오므로, 처음 그릴 때 값이 달라도 화면이 어긋나지 않는다)
+  const [mask, setMask] = useState<MaskId>(() => (typeof window === "undefined" ? DEFAULT_MASK : loadMask()));
+  const chooseMask = (id: MaskId) => { setMask(id); saveMask(id); };
 
   const micRef = useRef<MediaStream | null>(null);
   const camRef = useRef<MediaStream | null>(null);
@@ -293,6 +299,7 @@ export function TestRunner({ verseId }: { verseId: string }) {
                   <li>✔ 다 외웠으면 &lsquo;다 외웠어요&rsquo; 버튼을 눌러요.</li>
                 )}
               </ul>
+              {info.cameraCheck && <MaskPicker value={mask} onChange={chooseMask} />}
               <RecordingNotice />
               <BigButton onClick={start}><MicIcon /> 시작</BigButton>
             </>
@@ -307,20 +314,20 @@ export function TestRunner({ verseId }: { verseId: string }) {
         <div className="space-y-3 text-center">
           <div className="flex justify-center"><Lamb mood="sleep" size={110} /></div>
           <p className="font-display text-3xl">눈을 감아 보세요</p>
-          <p className="text-stone-600">눈을 감으면 &lsquo;띵&rsquo; 소리가 나고 녹음이 시작돼요.</p>
+          <p className="text-stone-600">가면의 눈 구멍에 눈을 맞추고 감아요. &lsquo;띵&rsquo; 소리가 나면 녹음이 시작돼요.</p>
           <EyeBadge state={eyeState} />
         </div>
       )}
 
-      {/* 카메라 미리보기: 준비·녹음 중에만 작게 (저장하지 않음) */}
-      <video
-        ref={videoRef}
-        playsInline
-        muted
-        className={`mx-auto h-28 w-36 -scale-x-100 rounded-2xl bg-stone-200 object-cover ${
+      {/* 카메라 화면 + 캐릭터 가면: 준비·녹음 중에만 (저장하지 않음). 얼굴은 가면이 가리고 눈 구멍으로 눈만 보인다. */}
+      <div
+        className={`relative mx-auto aspect-square w-64 max-w-full overflow-hidden rounded-[1.75rem] bg-stone-200 shadow-sm ${
           phase.t === "calibrating" || (phase.t === "recording" && phase.camera) ? "block" : "hidden"
         }`}
-      />
+      >
+        <video ref={videoRef} playsInline muted className="absolute inset-0 h-full w-full -scale-x-100 object-cover" />
+        <MaskOverlay id={mask} />
+      </div>
 
       {phase.t === "recording" && (
         <div className="space-y-5">
