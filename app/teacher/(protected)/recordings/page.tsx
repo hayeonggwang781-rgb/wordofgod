@@ -3,6 +3,7 @@ import { daysLeft, daysLeftLabel } from "@/lib/recordings/retention";
 import { one, percent } from "@/lib/teacher/queries";
 import { formatKstDateTime } from "@/lib/week";
 import { MaskVideoButton, PlayButton, RecordingTools } from "./PlayButton";
+import { RevokeButton } from "../passes/RevokeButton";
 
 export const metadata = { title: "녹음 듣기 · 말씀 암송" };
 
@@ -63,10 +64,16 @@ export default async function RecordingsPage() {
                   <span className={left <= 2 ? "font-semibold text-red-700" : ""}>{daysLeftLabel(left)}</span>
                 </p>
               </div>
+              {/* 듣고 바로 판단할 수 있게: 재생 옆에 통과 취소, 그 아래에 영상·내려받기·삭제 */}
               <div className="flex flex-col items-end gap-2">
-                <PlayButton passId={r.id} />
-                {r.has_video && <MaskVideoButton passId={r.id} />}
-                <RecordingTools passId={r.id} label={`${r.child?.name ?? ""} · ${r.verse?.reference_label ?? ""}`} />
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <PlayButton passId={r.id} />
+                  <RevokeButton passId={r.id} label={`${r.child?.name ?? ""} · ${r.verse?.reference_label ?? ""}`} />
+                </div>
+                <div className="flex flex-wrap items-start justify-end gap-2">
+                  {r.has_video && <MaskVideoButton passId={r.id} />}
+                  <RecordingTools passId={r.id} label={`${r.child?.name ?? ""} · ${r.verse?.reference_label ?? ""}`} />
+                </div>
               </div>
             </li>
           );

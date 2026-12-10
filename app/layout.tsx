@@ -2,8 +2,8 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "말씀 암송",
-  description: "주일학교 말씀 암송",
+  title: "말씀 암송 · 원내중앙교회",
+  description: "원내중앙교회 주일학교 말씀 암송",
   robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } },
 };
 
