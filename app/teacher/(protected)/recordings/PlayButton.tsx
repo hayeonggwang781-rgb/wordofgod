@@ -1,12 +1,11 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { getPlaybackUrl } from "./actions";
+import { deleteRecording, getDownloadUrl, getPlaybackUrl } from "./actions";
 
 /**
- * 재생만 한다. 내려받기·공유 버튼은 만들지 않는다.
- * (브라우저 기본 메뉴의 다운로드는 controlsList 로 숨기고, 우클릭 메뉴도 막는다.
- *  다만 기술적으로 녹음 자체를 완전히 복사 불가능하게 만들 수는 없다.)
+ * 녹음 재생. 내려받기·삭제는 아래 RecordingTools 의 전용 버튼으로만 한다.
+ * (재생기 기본 메뉴의 다운로드는 controlsList 로 숨기고 우클릭 메뉴도 막아, 실수로 받는 일이 없게 한다.)
  */
 export function PlayButton({ passId }: { passId: string }) {
   const [src, setSrc] = useState<string | null>(null);
@@ -82,6 +81,54 @@ export function PlayButton({ passId }: { passId: string }) {
         </button>
       )}
       {msg && <span className="text-xs text-red-700">{msg}</span>}
+    </div>
+  );
+}
+
+/** 내려받기·삭제 버튼. label 은 확인 창에 보여 줄 "이름 · 장절". */
+export function RecordingTools({ passId, label }: { passId: string; label: string }) {
+  const [busy, setBusy] = useState<"download" | "delete" | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  async function download() {
+    setBusy("download");
+    setMsg(null);
+    const res = await getDownloadUrl(passId);
+    setBusy(null);
+    if (!res.ok) {
+      setMsg({ ok: false, text: res.message });
+      return;
+    }
+    // 서명 주소가 '첨부 파일'로 내려 주므로 화면이 바뀌지 않고 저장만 된다
+    const a = document.createElement("a");
+    a.href = res.url;
+    a.rel = "noopener";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  async function remove() {
+    if (!confirm(`${label}\n이 녹음을 지울까요? 지우면 되돌릴 수 없습니다.\n통과 기록과 달란트는 그대로 남습니다.`)) return;
+    setBusy("delete");
+    setMsg(null);
+    const res = await deleteRecording(passId);
+    setBusy(null);
+    setMsg({ ok: res.ok, text: res.message });
+  }
+
+  const base = "rounded-lg border px-3 py-1.5 text-xs font-semibold disabled:opacity-50";
+  return (
+    <div className="flex flex-col items-end gap-1">
+      <div className="flex gap-2">
+        <button type="button" onClick={download} disabled={busy !== null} className={`${base} border-stone-300 bg-white text-stone-700 hover:bg-stone-50`}>
+          {busy === "download" ? "준비 중…" : "내려받기"}
+        </button>
+        <button type="button" onClick={remove} disabled={busy !== null} className={`${base} border-red-300 bg-white text-red-700 hover:bg-red-50`}>
+          {busy === "delete" ? "지우는 중…" : "삭제"}
+        </button>
+      </div>
+      {msg && <span role="status" className={`text-xs ${msg.ok ? "text-green-700" : "text-red-700"}`}>{msg.text}</span>}
     </div>
   );
 }

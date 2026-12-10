@@ -2,7 +2,7 @@ import { requireTeacherPage } from "@/lib/auth/teacher";
 import { daysLeft, daysLeftLabel } from "@/lib/recordings/retention";
 import { one, percent } from "@/lib/teacher/queries";
 import { formatKstDateTime } from "@/lib/week";
-import { PlayButton } from "./PlayButton";
+import { PlayButton, RecordingTools } from "./PlayButton";
 
 export const metadata = { title: "녹음 듣기 · 말씀 암송" };
 
@@ -40,6 +40,9 @@ export default async function RecordingsPage() {
       <p data-testid="retention-notice" className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm leading-relaxed text-amber-900">
         {RETENTION_NOTICE}
       </p>
+      <p className="text-sm leading-relaxed text-stone-600">
+        내려받은 파일은 자동으로 삭제되지 않습니다. 아이 목소리가 담긴 파일이니 꼭 필요한 때만 받고, 쓰고 난 뒤에는 직접 지워 주세요.
+      </p>
       <ul className="space-y-2">
         {rows.map((r) => {
           const left = daysLeft(r.recording_expires_at);
@@ -59,7 +62,10 @@ export default async function RecordingsPage() {
                   <span className={left <= 2 ? "font-semibold text-red-700" : ""}>{daysLeftLabel(left)}</span>
                 </p>
               </div>
-              <PlayButton passId={r.id} />
+              <div className="flex flex-col items-end gap-2">
+                <PlayButton passId={r.id} />
+                <RecordingTools passId={r.id} label={`${r.child?.name ?? ""} · ${r.verse?.reference_label ?? ""}`} />
+              </div>
             </li>
           );
         })}
