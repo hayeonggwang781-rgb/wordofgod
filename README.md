@@ -75,7 +75,7 @@ supabase/tests/                DB 테스트 (로컬 Postgres)
 | `CRON_SECRET` | 예약 작업 호출 확인용 임의 문자열 (`openssl rand -hex 32`) |
 | `STT_PROVIDER` | `rtzr` 또는 `openai` (운영에서 `mock`은 동작하지 않음) |
 | `RTZR_CLIENT_ID`, `RTZR_CLIENT_SECRET` | RTZR(리턴제로) 사용 시 |
-| `RTZR_USE_KEYWORDS` | RTZR 키워드 힌트 사용 여부(`true`/빈칸) |
+| `RTZR_USE_KEYWORDS` | RTZR 키워드 힌트 사용 여부(`1`이면 켜짐, 빈칸이면 꺼짐) |
 | `OPENAI_API_KEY`, `OPENAI_STT_MODEL` | OpenAI 사용 시. 모델명은 OpenAI 공식 문서에서 현재 권장 모델을 확인해 넣으세요 |
 
 ### 2-3. Vercel 배포
