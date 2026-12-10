@@ -50,6 +50,8 @@ const EYE_OPEN_FAIL_MS = 1500;
 const NO_FACE_FAIL_MS = 5000;
 const CALIBRATE_CLOSED_MS = 800;
 const CALIBRATE_TIMEOUT_MS = 25000;
+/** 시작 소리(0.25초)가 끝나고 울림이 가라앉을 때까지 기다리는 시간 */
+const START_CUE_MS = 450;
 
 export function TestRunner({ verseId }: { verseId: string }) {
   const [info, setInfo] = useState<Info | null>(null);
@@ -234,8 +236,12 @@ export function TestRunner({ verseId }: { verseId: string }) {
       onSilenceAfterSpeech: camera ? () => void finish(attemptId) : undefined,
     });
     recorderRef.current = recorder;
-    recorder.start();
+    // 시작 소리('띵')가 다 끝난 뒤에 녹음을 시작한다.
+    // 소리와 첫 낱말이 겹치면 휴대폰의 울림 제거 기능이 첫 낱말까지 지워 버려, 말씀 첫머리가 인식되지 않는다.
     cuesRef.current.start();
+    await new Promise((r) => setTimeout(r, START_CUE_MS));
+    if (recorderRef.current !== recorder) return; // 기다리는 사이에 화면을 떠났다
+    recorder.start();
     setPhase({ t: "recording", attemptId, endsAt: Date.now() + timeLimitSec * 1000, camera });
     timerRef.current = setTimeout(() => void finish(attemptId), timeLimitSec * 1000);
 

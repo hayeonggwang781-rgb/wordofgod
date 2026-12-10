@@ -13,6 +13,35 @@ export function PlayButton({ passId }: { passId: string }) {
   const [msg, setMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const audioRef = useRef<HTMLAudioElement>(null);
+  // 길이 정보를 알아내는 동안에는 '끝남' 신호를 무시한다
+  const measuringRef = useRef(false);
+
+  /**
+   * 휴대폰·크롬이 녹음한 파일에는 '전체 길이'가 적혀 있지 않은 경우가 많다.
+   * 그러면 재생 막대가 실제보다 훨씬 앞서 나가므로, 재생 전에 맨 끝으로 한 번 옮겨 길이를 알아낸 뒤 처음부터 재생한다.
+   */
+  function onLoadedMetadata(e: React.SyntheticEvent<HTMLAudioElement>) {
+    const a = e.currentTarget;
+    const begin = () => {
+      measuringRef.current = false;
+      a.currentTime = 0;
+      void a.play().catch(() => {});
+    };
+    if (Number.isFinite(a.duration) && a.duration > 0) {
+      begin();
+      return;
+    }
+    measuringRef.current = true;
+    const giveUp = setTimeout(() => { a.removeEventListener("durationchange", onChange); begin(); }, 3000);
+    function onChange() {
+      if (!Number.isFinite(a.duration) || a.duration <= 0) return;
+      clearTimeout(giveUp);
+      a.removeEventListener("durationchange", onChange);
+      begin();
+    }
+    a.addEventListener("durationchange", onChange);
+    a.currentTime = 1e101;
+  }
 
   async function play() {
     setLoading(true);
@@ -23,9 +52,7 @@ export function PlayButton({ passId }: { passId: string }) {
       setMsg(res.message);
       return;
     }
-    setSrc(res.url);
-    // 다음 렌더 뒤 재생
-    requestAnimationFrame(() => audioRef.current?.play().catch(() => {}));
+    setSrc(res.url); // 길이를 알아낸 뒤 onLoadedMetadata 에서 재생한다
   }
 
   return (
@@ -37,7 +64,9 @@ export function PlayButton({ passId }: { passId: string }) {
           controls
           controlsList="nodownload noplaybackrate"
           onContextMenu={(e) => e.preventDefault()}
-          onEnded={() => setSrc(null)}
+          preload="auto"
+          onLoadedMetadata={onLoadedMetadata}
+          onEnded={() => { if (!measuringRef.current) setSrc(null); }}
           // 서명 주소가 만료되면 다시 받도록 닫는다
           onError={() => { setSrc(null); setMsg("다시 재생 버튼을 눌러 주세요."); }}
           className="h-10 w-64 max-w-full"
