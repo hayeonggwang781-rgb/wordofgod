@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireTeacherAction } from "@/lib/auth/teacher";
 import { createAdminClient, RECORDINGS_BUCKET } from "@/lib/supabase/admin";
+import { removeRecordingFiles } from "@/lib/recordings/delete";
+import { videoPathFor } from "@/lib/recordings/paths";
 
 /** 재생용 서명 주소의 유효 시간(초). 짧게 두고, 재생 버튼을 누를 때마다 새로 받는다. */
 const SIGNED_URL_TTL_SEC = 60;
@@ -87,15 +89,40 @@ export async function deleteRecording(passId: string): Promise<DeleteResult> {
   if (!pass?.recording_path) return { ok: false, message: "이미 지워진 녹음입니다." };
 
   const admin = createAdminClient();
-  const { error: rmErr } = await admin.storage.from(RECORDINGS_BUCKET).remove([pass.recording_path as string]);
-  if (rmErr) return { ok: false, message: "녹음을 지우지 못했습니다. 잠시 뒤에 다시 해 주세요." };
+  try {
+    await removeRecordingFiles([pass.recording_path as string]); // 가면 영상이 있으면 함께 지운다
+  } catch {
+    return { ok: false, message: "녹음을 지우지 못했습니다. 잠시 뒤에 다시 해 주세요." };
+  }
 
   const { error: upErr } = await admin
     .from("passes")
-    .update({ recording_path: null, recording_deleted_at: new Date().toISOString() })
+    .update({ recording_path: null, recording_deleted_at: new Date().toISOString(), has_video: false })
     .eq("id", pass.id);
   if (upErr) return { ok: false, message: "녹음 파일은 지웠지만 기록을 고치지 못했습니다. 새로 고침해 주세요." };
 
   revalidatePath("/teacher/recordings");
-  return { ok: true, message: "녹음을 지웠습니다. 통과 기록과 달란트는 그대로입니다." };
+  return { ok: true, message: "녹음(과 가면 영상)을 지웠습니다. 통과 기록과 달란트는 그대로입니다." };
+}
+
+/** 가면을 쓴 모습 영상 재생용 서명 주소(60초) */
+export async function getMaskVideoUrl(passId: string): Promise<PlayResult> {
+  const { supabase } = await requireTeacherAction();
+  const id = z.uuid().safeParse(passId);
+  if (!id.success) return { ok: false, message: "요청이 올바르지 않습니다." };
+
+  const { data: pass } = await supabase
+    .from("passes")
+    .select("recording_path, recording_expires_at, revoked_at, has_video")
+    .eq("id", id.data)
+    .maybeSingle();
+  if (!pass?.recording_path || pass.revoked_at || !pass.has_video) return { ok: false, message: "영상이 없습니다." };
+  if (new Date(pass.recording_expires_at as string).getTime() <= Date.now()) {
+    return { ok: false, message: "보관 기간이 지나 곧 삭제될 영상입니다." };
+  }
+  const { data, error } = await createAdminClient()
+    .storage.from(RECORDINGS_BUCKET)
+    .createSignedUrl(videoPathFor(pass.recording_path as string), SIGNED_URL_TTL_SEC);
+  if (error || !data?.signedUrl) return { ok: false, message: "영상을 불러오지 못했습니다." };
+  return { ok: true, url: data.signedUrl };
 }

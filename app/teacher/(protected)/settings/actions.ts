@@ -32,6 +32,7 @@ export async function saveSettings(_prev: ActionResult, formData: FormData): Pro
       time_limit_base_sec: v.time_limit_base_sec,
       time_limit_per_char_sec: Math.round(v.time_limit_per_char_sec * 100) / 100,
       camera_check_enabled: formData.get("camera_check_enabled") === "on",
+      camera_video_enabled: formData.get("camera_video_enabled") === "on",
       review_bonus_enabled: formData.get("review_bonus_enabled") === "on",
       review_bonus_amount: v.review_bonus_amount,
       reference_bonus_enabled: formData.get("reference_bonus_enabled") === "on",

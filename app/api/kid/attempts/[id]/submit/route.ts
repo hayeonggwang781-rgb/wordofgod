@@ -5,11 +5,15 @@ import { fail, ok, unauthorized } from "@/lib/kid/http";
 import { loadSettings } from "@/lib/settings";
 import { gradeRecitation, STT_HINT_WORDS } from "@/lib/scoring";
 import { getSttProvider, extensionFor, SttError } from "@/lib/stt";
+import { videoPathFor } from "@/lib/recordings/paths";
 import { RECORDINGS_BUCKET } from "@/lib/supabase/admin";
 
 export const maxDuration = 60;
 
 const MAX_AUDIO_BYTES = 5 * 1024 * 1024;
+/** 가면을 쓴 모습 영상. 요청 전체가 서버 한도(약 4.5MB)를 넘지 않도록 작게 잡는다 */
+const MAX_VIDEO_BYTES = 3 * 1024 * 1024;
+const ALLOWED_VIDEO = ["video/webm", "video/mp4"];
 const ALLOWED_AUDIO = ["audio/webm", "audio/mp4", "audio/ogg", "audio/mpeg", "audio/wav", "audio/x-m4a", "audio/aac"];
 
 type GradeRpc = {
@@ -57,6 +61,11 @@ export async function POST(req: NextRequest, ctx: RouteContext<"/api/kid/attempt
   if (!ALLOWED_AUDIO.includes(mimeType)) return fail(415, "bad_type", "이 기기의 녹음 형식은 아직 지원하지 않아요. 선생님께 알려 주세요.");
   const audio = new Uint8Array(await file.arrayBuffer());
 
+  // 가면을 쓴 모습 영상(선택). 형식·크기가 맞지 않으면 영상만 버리고 채점은 그대로 한다.
+  const videoFile = form?.get("video");
+  const videoType = videoFile instanceof File ? (videoFile.type || "").split(";")[0].trim().toLowerCase() : "";
+  const videoOk = videoFile instanceof File && videoFile.size > 0 && videoFile.size <= MAX_VIDEO_BYTES && ALLOWED_VIDEO.includes(videoType);
+
   // ----- 정답(서버에서만) -----
   const [{ data: verse }, settings] = await Promise.all([
     admin.from("verses").select("body, pass_threshold").eq("id", attempt.verse_id).single(),
@@ -85,6 +94,7 @@ export async function POST(req: NextRequest, ctx: RouteContext<"/api/kid/attempt
 
   // ----- 통과한 녹음만 저장 -----
   let path: string | null = null;
+  let videoSaved = false;
   if (grade.passed) {
     path = `${child.id}/${attempt.id}.${extensionFor(mimeType)}`;
     const { error: upErr } = await admin.storage
@@ -94,6 +104,15 @@ export async function POST(req: NextRequest, ctx: RouteContext<"/api/kid/attempt
       console.error("[upload]", upErr.message);
       await admin.from("attempts").update({ status: "error" }).eq("id", id).eq("status", "started");
       return fail(500, "upload_failed", "저장하지 못했어요. 다시 도전해 볼까요?");
+    }
+    // 영상은 설정이 켜져 있을 때만 저장한다. 영상 저장이 실패해도 통과는 그대로 인정한다.
+    if (videoOk && settings.camera_check_enabled && settings.camera_video_enabled) {
+      const video = new Uint8Array(await (videoFile as File).arrayBuffer());
+      const { error: vErr } = await admin.storage
+        .from(RECORDINGS_BUCKET)
+        .upload(videoPathFor(path), video, { contentType: videoType, upsert: false });
+      if (vErr) console.error("[upload video]", vErr.message);
+      else videoSaved = true;
     }
   }
 
@@ -107,11 +126,16 @@ export async function POST(req: NextRequest, ctx: RouteContext<"/api/kid/attempt
   const result = rpc as GradeRpc | null;
 
   if (rpcErr || !result || result.expired) {
-    if (path) await admin.storage.from(RECORDINGS_BUCKET).remove([path]);
+    if (path) await admin.storage.from(RECORDINGS_BUCKET).remove(videoSaved ? [path, videoPathFor(path)] : [path]);
     if (result?.expired) return fail(410, "expired", "시간이 지났어요. 다시 도전해 볼까요?");
     if (rpcErr?.message?.includes("attempt_already_closed")) return fail(409, "closed", "이미 채점한 도전이에요.");
     console.error("[record_grade]", rpcErr?.message);
     return fail(500, "server", "잠시 뒤에 다시 해 주세요.");
+  }
+
+  if (videoSaved && result.pass_id) {
+    const { error: hvErr } = await admin.from("passes").update({ has_video: true }).eq("id", result.pass_id);
+    if (hvErr) console.error("[has_video]", hvErr.message);
   }
 
   return ok({

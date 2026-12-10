@@ -5,6 +5,7 @@ import { kidFetch } from "@/lib/kid/client";
 import { Cues } from "@/lib/recording/sounds";
 import { VoiceRecorder, isRecordingSupported, stopStream } from "@/lib/recording/recorder";
 import { EyeWatcher, createEyePolicy, type EyeState } from "@/lib/camera/eye-watcher";
+import { MaskVideoRecorder, isMaskVideoSupported } from "@/lib/camera/mask-video";
 import type { Segment } from "@/lib/scoring";
 import { BigButton, ErrorBox, Loading, buttonClass } from "@/components/kid/ui";
 import { Lamb } from "@/components/kid/Lamb";
@@ -22,6 +23,8 @@ type Info = {
   verse: { id: string; title: string; talent: number; passed: boolean };
   consentOk: boolean;
   cameraCheck: boolean;
+  /** 가면을 쓴 모습을 영상으로 저장하는 설정이 켜져 있는지 */
+  cameraVideo: boolean;
 };
 type StartRes = { attemptId: string; timeLimitSec: number; cameraCheck: boolean };
 type SubmitRes = {
@@ -53,6 +56,8 @@ const CALIBRATE_CLOSED_MS = 800;
 const CALIBRATE_TIMEOUT_MS = 25000;
 /** 시작 소리(0.25초)가 끝나고 울림이 가라앉을 때까지 기다리는 시간 */
 const START_CUE_MS = 450;
+/** 가면을 쓴 모습 영상의 최대 크기. 넘으면 영상만 빼고 보낸다(녹음·채점은 그대로) */
+const MAX_MASK_VIDEO_BYTES = 3 * 1024 * 1024;
 
 export function TestRunner({ verseId }: { verseId: string }) {
   const [info, setInfo] = useState<Info | null>(null);
@@ -70,6 +75,8 @@ export function TestRunner({ verseId }: { verseId: string }) {
   const camRef = useRef<MediaStream | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const recorderRef = useRef<VoiceRecorder | null>(null);
+  const maskVideoRef = useRef<MaskVideoRecorder | null>(null);
+  const camBoxRef = useRef<HTMLDivElement | null>(null);
   const watcherRef = useRef<EyeWatcher | null>(null);
   const cuesRef = useRef<Cues | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -91,6 +98,8 @@ export function TestRunner({ verseId }: { verseId: string }) {
     watcherRef.current = null;
     recorderRef.current?.cancel();
     recorderRef.current = null;
+    maskVideoRef.current?.cancel();
+    maskVideoRef.current = null;
     stopStream(micRef.current);
     micRef.current = null;
     stopStream(camRef.current);
@@ -133,6 +142,9 @@ export function TestRunner({ verseId }: { verseId: string }) {
       recorderRef.current = null;
       if (!rec) return;
       const { blob, mimeType } = await rec.stop();
+      const maskRec = maskVideoRef.current;
+      maskVideoRef.current = null;
+      const maskVideo = maskRec ? await maskRec.stop().catch(() => null) : null;
       cuesRef.current?.end();
       cleanup();
       setPhase({ t: "grading" });
@@ -140,6 +152,9 @@ export function TestRunner({ verseId }: { verseId: string }) {
       const form = new FormData();
       const ext = mimeType.includes("mp4") ? "m4a" : mimeType.includes("ogg") ? "ogg" : "webm";
       form.append("audio", new File([blob], `recording.${ext}`, { type: mimeType }));
+      if (maskVideo && maskVideo.blob.size <= MAX_MASK_VIDEO_BYTES) {
+        form.append("video", new File([maskVideo.blob], maskVideo.mimeType.includes("mp4") ? "mask.mp4" : "mask.webm", { type: maskVideo.mimeType }));
+      }
       const r = await kidFetch<SubmitRes>(`/api/kid/attempts/${attemptId}/submit`, { method: "POST", body: form });
       if (r.ok) setPhase({ t: "result", r: r.data });
       else setPhase({ t: "error", message: r.message });
@@ -248,6 +263,21 @@ export function TestRunner({ verseId }: { verseId: string }) {
     await new Promise((r) => setTimeout(r, START_CUE_MS));
     if (recorderRef.current !== recorder) return; // 기다리는 사이에 화면을 떠났다
     recorder.start();
+    // 가면을 쓴 모습 녹화(설정이 켜져 있을 때만). 실패해도 테스트는 그대로 진행한다.
+    if (camera && info.cameraVideo && isMaskVideoSupported()) {
+      try {
+        const svg = camBoxRef.current?.querySelector("svg");
+        if (svg && videoRef.current) {
+          const mv = await MaskVideoRecorder.create(videoRef.current, svg as SVGSVGElement);
+          if (recorderRef.current === recorder) {
+            maskVideoRef.current = mv;
+            mv.start();
+          } else mv.cancel();
+        }
+      } catch {
+        maskVideoRef.current = null;
+      }
+    }
     setPhase({ t: "recording", attemptId, endsAt: Date.now() + timeLimitSec * 1000, camera });
     timerRef.current = setTimeout(() => void finish(attemptId), timeLimitSec * 1000);
 
@@ -293,7 +323,11 @@ export function TestRunner({ verseId }: { verseId: string }) {
                   <>
                     <li>✔ 눈을 감고 외워요. 눈을 감으면 &lsquo;띵&rsquo; 소리와 함께 녹음이 시작돼요.</li>
                     <li>✔ 다 외웠으면 눈을 감은 채로 조용히 기다리면 &lsquo;띵-동&rsquo; 하고 끝나요.</li>
-                    <li className="text-sm text-stone-500">카메라는 눈을 감았는지만 이 휴대폰 안에서 확인해요. 영상은 저장하지도 보내지도 않아요.</li>
+                    {info.cameraVideo ? (
+                      <li className="text-sm text-stone-500">통과하면 가면을 쓴 모습(눈만 보여요)을 선생님이 확인할 수 있게 2주 동안 보관해요. 얼굴 전체는 저장하지도 보내지도 않아요.</li>
+                    ) : (
+                      <li className="text-sm text-stone-500">카메라는 눈을 감았는지만 이 휴대폰 안에서 확인해요. 영상은 저장하지도 보내지도 않아요.</li>
+                    )}
                   </>
                 ) : (
                   <li>✔ 다 외웠으면 &lsquo;다 외웠어요&rsquo; 버튼을 눌러요.</li>
@@ -321,6 +355,7 @@ export function TestRunner({ verseId }: { verseId: string }) {
 
       {/* 카메라 화면 + 캐릭터 가면: 준비·녹음 중에만 (저장하지 않음). 얼굴은 가면이 가리고 눈 구멍으로 눈만 보인다. */}
       <div
+        ref={camBoxRef}
         className={`relative mx-auto aspect-square w-64 max-w-full overflow-hidden rounded-[1.75rem] bg-stone-200 shadow-sm ${
           phase.t === "calibrating" || (phase.t === "recording" && phase.camera) ? "block" : "hidden"
         }`}

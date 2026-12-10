@@ -17,5 +17,6 @@ export async function GET(_req: NextRequest, ctx: RouteContext<"/api/kid/verses/
     verse: item,
     consentOk: kid.child.parental_consent,
     cameraCheck: settings.camera_check_enabled,
+    cameraVideo: settings.camera_check_enabled && !!settings.camera_video_enabled,
   });
 }

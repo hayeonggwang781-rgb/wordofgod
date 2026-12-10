@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { RECORDINGS_BUCKET } from "@/lib/supabase/admin";
 import { removeRecordingFiles } from "@/lib/recordings/delete";
+import { isVideoPath, recordingStem } from "@/lib/recordings/paths";
 
 export type DailyResult = {
   recordingsDeleted: number;
@@ -104,15 +105,18 @@ async function removeOrphanRecordings(admin: SupabaseClient, now: Date): Promise
 
   // 아직 통과 기록에 연결된 파일은 남긴다
   const keep = new Set<string>();
-  for (let i = 0; i < candidates.length; i += 200) {
+  const audioCandidates = candidates.filter((p) => !isVideoPath(p));
+  for (let i = 0; i < audioCandidates.length; i += 200) {
     const { data, error: ke } = await admin
       .from("passes")
       .select("recording_path")
-      .in("recording_path", candidates.slice(i, i + 200));
+      .in("recording_path", audioCandidates.slice(i, i + 200));
     if (ke) throw new Error(`녹음 연결 확인 실패: ${ke.message}`);
     for (const r of data ?? []) keep.add(r.recording_path as string);
   }
-  const orphans = candidates.filter((p) => !keep.has(p));
+  // 영상(.video)은 짝이 되는 녹음이 남아 있으면 함께 남긴다
+  const keptStems = new Set([...keep].map(recordingStem));
+  const orphans = candidates.filter((p) => (isVideoPath(p) ? !keptStems.has(recordingStem(p)) : !keep.has(p)));
   if (orphans.length) await removeRecordingFiles(orphans);
   return orphans.length;
 }

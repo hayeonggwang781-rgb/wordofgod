@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { deleteRecording, getDownloadUrl, getPlaybackUrl } from "./actions";
+import { deleteRecording, getDownloadUrl, getMaskVideoUrl, getPlaybackUrl } from "./actions";
 
 /**
  * 녹음 재생. 내려받기·삭제는 아래 RecordingTools 의 전용 버튼으로만 한다.
@@ -129,6 +129,51 @@ export function RecordingTools({ passId, label }: { passId: string; label: strin
         </button>
       </div>
       {msg && <span role="status" className={`text-xs ${msg.ok ? "text-green-700" : "text-red-700"}`}>{msg.text}</span>}
+    </div>
+  );
+}
+
+/** 가면을 쓴 모습 영상 보기 (소리 없음. 눈을 감고 외웠는지 확인하는 용도) */
+export function MaskVideoButton({ passId }: { passId: string }) {
+  const [src, setSrc] = useState<string | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  async function open() {
+    setLoading(true);
+    setMsg(null);
+    const res = await getMaskVideoUrl(passId);
+    setLoading(false);
+    if (!res.ok) setMsg(res.message);
+    else setSrc(res.url);
+  }
+
+  return (
+    <div className="flex flex-col items-end gap-1">
+      {src ? (
+        <video
+          src={src}
+          controls
+          autoPlay
+          muted
+          playsInline
+          controlsList="nodownload noplaybackrate nofullscreen"
+          disablePictureInPicture
+          onContextMenu={(e) => e.preventDefault()}
+          onError={() => { setSrc(null); setMsg("다시 눌러 주세요."); }}
+          className="h-40 w-40 rounded-2xl bg-stone-200"
+        />
+      ) : (
+        <button
+          type="button"
+          onClick={open}
+          disabled={loading}
+          className="rounded-lg border border-amber-400 bg-white px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-50 disabled:opacity-50"
+        >
+          {loading ? "불러오는 중…" : "가면 영상 보기"}
+        </button>
+      )}
+      {msg && <span className="text-xs text-red-700">{msg}</span>}
     </div>
   );
 }

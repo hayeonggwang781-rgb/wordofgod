@@ -32,6 +32,8 @@ export type AppSettingsRow = {
   id: 1;
   default_threshold: number;
   camera_check_enabled: boolean;
+  /** 가면을 쓴 모습 영상을 저장할지 (카메라 확인이 켜져 있을 때만 의미 있음) */
+  camera_video_enabled: boolean;
   review_bonus_enabled: boolean;
   review_bonus_amount: number;
   reference_bonus_enabled: boolean;

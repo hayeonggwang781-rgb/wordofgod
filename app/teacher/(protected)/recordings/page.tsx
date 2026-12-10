@@ -2,7 +2,7 @@ import { requireTeacherPage } from "@/lib/auth/teacher";
 import { daysLeft, daysLeftLabel } from "@/lib/recordings/retention";
 import { one, percent } from "@/lib/teacher/queries";
 import { formatKstDateTime } from "@/lib/week";
-import { PlayButton, RecordingTools } from "./PlayButton";
+import { MaskVideoButton, PlayButton, RecordingTools } from "./PlayButton";
 
 export const metadata = { title: "녹음 듣기 · 말씀 암송" };
 
@@ -16,6 +16,7 @@ type Row = {
   score: number;
   passed_at: string;
   recording_expires_at: string;
+  has_video: boolean;
   children: { name: string; classes: { name: string } | null } | null;
   verses: { reference_label: string } | null;
 };
@@ -24,7 +25,7 @@ export default async function RecordingsPage() {
   const { supabase } = await requireTeacherPage();
   const { data } = await supabase
     .from("passes")
-    .select("id, kind, score, passed_at, recording_expires_at, children(name, classes(name)), verses(reference_label)")
+    .select("id, kind, score, passed_at, recording_expires_at, has_video, children(name, classes(name)), verses(reference_label)")
     .not("recording_path", "is", null)
     .is("revoked_at", null)
     .order("passed_at", { ascending: false })
@@ -64,6 +65,7 @@ export default async function RecordingsPage() {
               </div>
               <div className="flex flex-col items-end gap-2">
                 <PlayButton passId={r.id} />
+                {r.has_video && <MaskVideoButton passId={r.id} />}
                 <RecordingTools passId={r.id} label={`${r.child?.name ?? ""} · ${r.verse?.reference_label ?? ""}`} />
               </div>
             </li>

@@ -54,7 +54,13 @@ export function SettingsForm({ s }: { s: AppSettingsRow }) {
           name="camera_check_enabled"
           label="테스트 중 눈을 감고 있는지 확인"
           defaultChecked={s.camera_check_enabled}
-          help="아이 휴대폰 안에서만 판정하고 영상은 저장·전송하지 않습니다. 안경·조명·각도에 따라 틀릴 수 있어 너그럽게 판정합니다. 켜면 카메라를 허용하지 않은 아이는 테스트할 수 없습니다."
+          help="눈을 감았는지는 아이 휴대폰 안에서만 판정합니다. 아이 화면에는 캐릭터 가면이 덮여 눈만 보입니다. 안경·조명·각도에 따라 틀릴 수 있어 너그럽게 판정합니다. 켜면 카메라를 허용하지 않은 아이는 테스트할 수 없습니다."
+        />
+        <Toggle
+          name="camera_video_enabled"
+          label="가면을 쓴 모습을 영상으로 저장 (선생님 확인용)"
+          defaultChecked={s.camera_video_enabled}
+          help="위 확인이 켜져 있을 때만 동작합니다. 통과한 암송에 한해, 캐릭터 가면이 덮인 영상(눈만 보임)을 녹음과 함께 2주 동안 보관합니다. 얼굴 원본은 저장·전송하지 않습니다. 켜기 전에 부모님께 알리고 동의를 받으세요."
         />
       </section>
 
