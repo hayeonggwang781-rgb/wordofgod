@@ -15,7 +15,8 @@ export async function GET(_req: NextRequest, ctx: RouteContext<"/api/kid/verses/
   if (!item) return fail(404, "not_found", "이 말씀을 찾을 수 없어요.");
   return ok({
     verse: item,
-    consentOk: kid.child.parental_consent,
+    // 부모님 동의 체크는 기록용. 체크가 없어도 테스트할 수 있다(2026-12-10, 교회 결정으로 잠금 해제)
+    consentOk: true,
     cameraCheck: settings.camera_check_enabled,
     cameraVideo: settings.camera_check_enabled && !!settings.camera_video_enabled,
   });

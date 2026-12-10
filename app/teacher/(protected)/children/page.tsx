@@ -39,7 +39,7 @@ export default async function ChildrenPage() {
       <section className="rounded-2xl bg-white p-4 shadow-sm">
         <NewChildForm classes={classes} />
         <p className="mt-3 text-xs text-stone-500">
-          수집하는 정보는 이름과 반뿐입니다. &quot;부모님 동의 받음&quot;이 없으면 아이가 테스트를 시작할 수 없습니다.
+          수집하는 정보는 이름과 반뿐입니다. &quot;부모님 동의 받음&quot;은 기록용이며, 체크하지 않은 아이도 테스트할 수 있습니다.
         </p>
       </section>
       {classes.map((cls) => {

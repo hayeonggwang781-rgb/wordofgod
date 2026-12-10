@@ -13,7 +13,7 @@ function kstTodayStartIso(now = new Date()): string {
 
 /**
  * 테스트 시작. 응답에는 본문도 장·절도 넣지 않는다(도전 id 와 제한 시간만).
- * - 부모님 동의가 없으면 시작할 수 없다.
+ * - 부모님 동의 체크는 기록용이며, 체크가 없어도 시작할 수 있다(2026-12-10, 교회 결정으로 잠금 해제).
  */
 export async function POST(_req: NextRequest, ctx: RouteContext<"/api/kid/verses/[id]/attempts">) {
   const { id } = await ctx.params;
@@ -21,9 +21,6 @@ export async function POST(_req: NextRequest, ctx: RouteContext<"/api/kid/verses
   if (!kid) return unauthorized();
   const { admin, child } = kid;
 
-  if (!child.parental_consent) {
-    return fail(403, "no_consent", "부모님 동의가 필요해요. 선생님께 말씀드려 주세요.");
-  }
 
   const verse = await loadPublishedVerse(admin, id, "id, body");
   if (!verse) return fail(404, "not_found", "이 말씀을 찾을 수 없어요.");
