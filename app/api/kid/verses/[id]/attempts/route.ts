@@ -12,7 +12,7 @@ function kstTodayStartIso(now = new Date()): string {
 }
 
 /**
- * 테스트 시작. 응답에는 본문도 장·절도 넣지 않는다(도전 id 와 제한 시간만).
+ * 읽기 시작. 서버가 제한 시간을 정한다(도전 id 와 제한 시간만 돌려준다).
  * - 부모님 동의 체크는 기록용이며, 체크가 없어도 시작할 수 있다(2026-12-10, 교회 결정으로 잠금 해제).
  */
 export async function POST(_req: NextRequest, ctx: RouteContext<"/api/kid/verses/[id]/attempts">) {
@@ -39,7 +39,7 @@ export async function POST(_req: NextRequest, ctx: RouteContext<"/api/kid/verses
     .eq("child_id", child.id)
     .gte("started_at", kstTodayStartIso());
   if ((count ?? 0) >= settings.daily_attempt_cap) {
-    return fail(429, "daily_cap", "오늘은 정말 많이 도전했어요! 내일 다시 해 볼까요?");
+    return fail(429, "daily_cap", "오늘은 정말 많이 읽었어요! 내일 다시 해 볼까요?");
   }
 
   const timeLimitSec = computeTimeLimitSec(

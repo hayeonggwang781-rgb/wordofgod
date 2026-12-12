@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { kidFetch } from "@/lib/kid/client";
 import { Cues } from "@/lib/recording/sounds";
 import { VoiceRecorder, isRecordingSupported, stopStream } from "@/lib/recording/recorder";
-import { EyeWatcher, createEyePolicy, type EyeState } from "@/lib/camera/eye-watcher";
 import { MaskVideoRecorder, isMaskVideoSupported } from "@/lib/camera/mask-video";
 import type { Segment } from "@/lib/scoring";
 import { BigButton, ErrorBox, Loading, buttonClass } from "@/components/kid/ui";
@@ -17,10 +16,12 @@ import { DEFAULT_MASK, MaskOverlay, MaskPicker, loadMask, saveMask, type MaskId 
 import { TALENT_LABEL, type TalentGain } from "@/components/kid/talents";
 import { BibleSourceNote } from "@/components/common/BibleSourceNote";
 
-// 이 화면은 본문을 절대 받아 오지 않는다(테스트 중 정답이 브라우저로 내려가지 않게).
+// 읽기 화면: 말씀을 화면에 띄워 주고, 아이가 소리 내어 읽으면 음성 인식으로 확인해 횟수를 센다.
 
 type Info = {
-  verse: { id: string; title: string; talent: number; passed: boolean };
+  verse: { id: string; title: string; talent: number; passed: boolean; readCount: number; requiredReads: number; reference: string | null };
+  /** 보고 읽을 말씀 본문 */
+  body: string;
   consentOk: boolean;
   cameraCheck: boolean;
   /** 가면을 쓴 모습을 영상으로 저장하는 설정이 켜져 있는지 */
@@ -37,23 +38,19 @@ type SubmitRes = {
   talents: TalentGain[];
   reference: string | null;
   referenceGuessPending: boolean;
+  readCount: number | null;
+  requiredReads: number | null;
 };
 
 type Phase =
   | { t: "loading" }
   | { t: "intro" }
   | { t: "preparing"; msg: string }
-  | { t: "calibrating" }
   | { t: "recording"; attemptId: string; endsAt: number; camera: boolean }
   | { t: "grading" }
   | { t: "result"; r: SubmitRes }
-  | { t: "eyes-opened"; reason: "open" | "no-face" }
   | { t: "error"; message: string };
 
-const EYE_OPEN_FAIL_MS = 1500;
-const NO_FACE_FAIL_MS = 5000;
-const CALIBRATE_CLOSED_MS = 800;
-const CALIBRATE_TIMEOUT_MS = 25000;
 /** 시작 소리(0.25초)가 끝나고 울림이 가라앉을 때까지 기다리는 시간 */
 const START_CUE_MS = 450;
 /** 가면을 쓴 모습 영상의 최대 크기. 넘으면 영상만 빼고 보낸다(녹음·채점은 그대로) */
@@ -64,7 +61,8 @@ export function TestRunner({ verseId }: { verseId: string }) {
   const [phase, setPhase] = useState<Phase>({ t: "loading" });
   const [remaining, setRemaining] = useState(0);
   const [level, setLevel] = useState(0);
-  const [eyeState, setEyeState] = useState<EyeState | null>(null);
+  // 이번에 읽은 것까지 반영한 횟수 (다시 읽기 화면으로 돌아갔을 때 보여 준다)
+  const [reads, setReads] = useState<number | null>(null);
 
   // 카메라 확인 때 쓰는 캐릭터 가면 (이 휴대폰에만 기억)
   // (가면은 말씀 정보를 받아 온 뒤에야 화면에 나오므로, 처음 그릴 때 값이 달라도 화면이 어긋나지 않는다)
@@ -77,7 +75,6 @@ export function TestRunner({ verseId }: { verseId: string }) {
   const recorderRef = useRef<VoiceRecorder | null>(null);
   const maskVideoRef = useRef<MaskVideoRecorder | null>(null);
   const camBoxRef = useRef<HTMLDivElement | null>(null);
-  const watcherRef = useRef<EyeWatcher | null>(null);
   const cuesRef = useRef<Cues | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const finishingRef = useRef(false);
@@ -94,8 +91,6 @@ export function TestRunner({ verseId }: { verseId: string }) {
   const cleanup = useCallback(() => {
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = null;
-    watcherRef.current?.stop();
-    watcherRef.current = null;
     recorderRef.current?.cancel();
     recorderRef.current = null;
     maskVideoRef.current?.cancel();
@@ -104,7 +99,6 @@ export function TestRunner({ verseId }: { verseId: string }) {
     micRef.current = null;
     stopStream(camRef.current);
     camRef.current = null;
-    setEyeState(null);
   }, []);
 
   useEffect(() => () => {
@@ -121,23 +115,11 @@ export function TestRunner({ verseId }: { verseId: string }) {
     return () => clearInterval(id);
   }, [phase]);
 
-  const abortForEyes = useCallback(
-    (reason: "open" | "no-face") => {
-      if (finishingRef.current) return;
-      finishingRef.current = true;
-      cuesRef.current?.warn();
-      cleanup();
-      setPhase({ t: "eyes-opened", reason });
-    },
-    [cleanup],
-  );
-
   const finish = useCallback(
     async (attemptId: string) => {
       if (finishingRef.current) return;
       finishingRef.current = true;
       if (timerRef.current) clearTimeout(timerRef.current);
-      watcherRef.current?.stop();
       const rec = recorderRef.current;
       recorderRef.current = null;
       if (!rec) return;
@@ -156,41 +138,21 @@ export function TestRunner({ verseId }: { verseId: string }) {
         form.append("video", new File([maskVideo.blob], maskVideo.mimeType.includes("mp4") ? "mask.mp4" : "mask.webm", { type: maskVideo.mimeType }));
       }
       const r = await kidFetch<SubmitRes>(`/api/kid/attempts/${attemptId}/submit`, { method: "POST", body: form });
-      if (r.ok) setPhase({ t: "result", r: r.data });
+      if (r.ok) {
+        if (r.data.readCount != null) setReads(r.data.readCount);
+        setPhase({ t: "result", r: r.data });
+      }
       else setPhase({ t: "error", message: r.message });
     },
     [cleanup],
   );
 
-  /** 눈을 감을 때까지 기다린다(카메라 확인 모드) */
-  const calibrate = useCallback(async (): Promise<boolean> => {
-    const watcher = watcherRef.current!;
-    return new Promise<boolean>((resolve) => {
-      let closedSince = 0;
-      const timeout = setTimeout(() => {
-        watcher.stop();
-        resolve(false);
-      }, CALIBRATE_TIMEOUT_MS);
-      watcher.start((s) => {
-        setEyeState(s);
-        const now = Date.now();
-        if (s === "closed") {
-          closedSince ||= now;
-          if (now - closedSince >= CALIBRATE_CLOSED_MS) {
-            clearTimeout(timeout);
-            watcher.stop();
-            resolve(true);
-          }
-        } else closedSince = 0;
-      });
-    });
-  }, []);
-
   async function start() {
     if (!info) return;
     finishingRef.current = false;
     cuesRef.current ??= new Cues();
-    const camera = info.cameraCheck;
+    // 카메라는 가면을 쓴 모습 영상을 남길 때만 쓴다(읽기에서는 눈 감기 확인을 하지 않는다)
+    const camera = info.cameraVideo && isMaskVideoSupported();
 
     if (!isRecordingSupported()) {
       setPhase({ t: "error", message: "이 브라우저에서는 녹음을 할 수 없어요. 크롬이나 사파리로 열어 주세요." });
@@ -216,30 +178,9 @@ export function TestRunner({ verseId }: { verseId: string }) {
           audio: false,
         });
       } catch {
-        cleanup();
-        setPhase({ t: "error", message: "카메라를 쓸 수 있게 '허용'을 눌러 주세요. 카메라는 눈을 감았는지만 확인하고, 영상은 저장하지 않아요." });
-        return;
+        // 카메라를 쓸 수 없어도 읽기는 그대로 한다(영상만 남기지 않는다)
+        camRef.current = null;
       }
-      setPhase({ t: "calibrating" });
-      // video 요소가 그려진 뒤 연결
-      await new Promise((r) => requestAnimationFrame(r));
-      const video = videoRef.current!;
-      video.srcObject = camRef.current;
-      await video.play().catch(() => undefined);
-      try {
-        watcherRef.current = await EyeWatcher.create(video);
-      } catch {
-        cleanup();
-        setPhase({ t: "error", message: "눈 감기 확인을 준비하지 못했어요. 선생님께 알려 주세요." });
-        return;
-      }
-      const ok = await calibrate();
-      if (!ok) {
-        cleanup();
-        setPhase({ t: "error", message: "눈을 감은 모습이 잘 보이지 않았어요. 얼굴이 화면 가운데 오게 하고 밝은 곳에서 다시 해 볼까요?" });
-        return;
-      }
-      cuesRef.current.ready();
     }
 
     // 도전 시작(서버가 제한 시간을 정함)
@@ -253,8 +194,6 @@ export function TestRunner({ verseId }: { verseId: string }) {
 
     const recorder = new VoiceRecorder(micRef.current!, {
       onLevel: setLevel,
-      silenceMs: 4000,
-      onSilenceAfterSpeech: camera ? () => void finish(attemptId) : undefined,
     });
     recorderRef.current = recorder;
     // 시작 소리('띵')가 다 끝난 뒤에 녹음을 시작한다.
@@ -263,9 +202,18 @@ export function TestRunner({ verseId }: { verseId: string }) {
     await new Promise((r) => setTimeout(r, START_CUE_MS));
     if (recorderRef.current !== recorder) return; // 기다리는 사이에 화면을 떠났다
     recorder.start();
-    // 가면을 쓴 모습 녹화(설정이 켜져 있을 때만). 실패해도 테스트는 그대로 진행한다.
-    if (camera && info.cameraVideo && isMaskVideoSupported()) {
+    const camOn = camera && !!camRef.current;
+    setPhase({ t: "recording", attemptId, endsAt: Date.now() + timeLimitSec * 1000, camera: camOn });
+    timerRef.current = setTimeout(() => void finish(attemptId), timeLimitSec * 1000);
+    // 가면을 쓴 모습 녹화(설정이 켜져 있을 때만). 실패해도 읽기는 그대로 진행한다.
+    if (camOn) {
       try {
+        // video 요소가 그려진 뒤 연결
+        await new Promise((r) => requestAnimationFrame(r));
+        if (videoRef.current) {
+          videoRef.current.srcObject = camRef.current;
+          await videoRef.current.play().catch(() => undefined);
+        }
         const svg = camBoxRef.current?.querySelector("svg");
         if (svg && videoRef.current) {
           const mv = await MaskVideoRecorder.create(videoRef.current, svg as SVGSVGElement);
@@ -278,16 +226,6 @@ export function TestRunner({ verseId }: { verseId: string }) {
         maskVideoRef.current = null;
       }
     }
-    setPhase({ t: "recording", attemptId, endsAt: Date.now() + timeLimitSec * 1000, camera });
-    timerRef.current = setTimeout(() => void finish(attemptId), timeLimitSec * 1000);
-
-    if (camera && watcherRef.current) {
-      const policy = createEyePolicy({ openMs: EYE_OPEN_FAIL_MS, noFaceMs: NO_FACE_FAIL_MS, onFail: abortForEyes });
-      watcherRef.current.start((s) => {
-        setEyeState(s);
-        policy(s);
-      });
-    }
   }
 
   function retry() {
@@ -299,112 +237,62 @@ export function TestRunner({ verseId }: { verseId: string }) {
   if (phase.t === "loading") return <Loading />;
   if (!info) return <ErrorBox message={phase.t === "error" ? phase.message : "잠시 뒤에 다시 해 주세요."} />;
 
+  const readCount = reads ?? info.verse.readCount;
+  const required = info.verse.requiredReads;
+
   return (
     <div className="space-y-5">
       <header>
         <p className="font-display text-base text-honey-700">{info.verse.title}</p>
-        <h1 className="font-display text-3xl">테스트하기</h1>
+        <h1 className="font-display text-3xl">말씀 읽기</h1>
       </header>
 
       {phase.t === "intro" && (
         <div className="space-y-4">
-          {!info.consentOk ? (
-            <ErrorBox message="부모님 동의가 필요해요. 선생님께 말씀드려 주세요." />
-          ) : (
-            <>
-              <div className="flex justify-center">
-                <Lamb mood="listen" size={104} />
-              </div>
-              <ul className="space-y-2.5 rounded-[1.75rem] bg-white p-5 text-base leading-relaxed shadow-sm [&>li]:pl-1">
-                <li>✔ 시작을 누르면 바로 녹음이 시작돼요.</li>
-                <li>✔ 성경을 보지 말고 외워서 또박또박 말해요.</li>
-                <li>✔ 시간 안에 끝까지 말해요.</li>
-                {info.cameraCheck ? (
-                  <>
-                    <li>✔ 눈을 감고 외워요. 눈을 감으면 &lsquo;띵&rsquo; 소리와 함께 녹음이 시작돼요.</li>
-                    <li>✔ 다 외웠으면 눈을 감은 채로 조용히 기다리면 &lsquo;띵-동&rsquo; 하고 끝나요.</li>
-                    {info.cameraVideo ? (
-                      <li className="text-sm text-stone-500">통과하면 가면을 쓴 모습(눈만 보여요)을 선생님이 확인할 수 있게 2주 동안 보관해요. 얼굴 전체는 저장하지도 보내지도 않아요.</li>
-                    ) : (
-                      <li className="text-sm text-stone-500">카메라는 눈을 감았는지만 이 휴대폰 안에서 확인해요. 영상은 저장하지도 보내지도 않아요.</li>
-                    )}
-                  </>
-                ) : (
-                  <li>✔ 다 외웠으면 &lsquo;다 외웠어요&rsquo; 버튼을 눌러요.</li>
-                )}
-              </ul>
-              {info.cameraCheck && <MaskPicker value={mask} onChange={chooseMask} />}
-              <RecordingNotice />
-              <BigButton onClick={start}><MicIcon /> 시작</BigButton>
-            </>
-          )}
-          <a href={`/verses/${verseId}/practice`} className="block py-2 text-center font-display text-lg text-honey-700">연습 더 하기</a>
+          <ReadProgress count={readCount} required={required} />
+          <VerseText body={info.body} reference={info.verse.reference} />
+          <ul className="space-y-2.5 rounded-[1.75rem] bg-white p-5 text-base leading-relaxed shadow-sm [&>li]:pl-1">
+            <li>✔ 시작을 누르고 &lsquo;띵&rsquo; 소리가 나면 말씀을 보면서 또박또박 읽어요.</li>
+            <li>✔ 끝까지 읽고 &lsquo;다 읽었어요&rsquo; 버튼을 눌러요.</li>
+            <li>✔ 주일 전까지 {required}번 읽어요.</li>
+            {info.cameraVideo && (
+              <li className="text-sm text-stone-500">읽는 동안 가면을 쓴 모습(눈만 보여요)을 선생님이 확인할 수 있게 2주 동안 보관해요. 얼굴 전체는 저장하지도 보내지도 않아요.</li>
+            )}
+          </ul>
+          {info.cameraVideo && <MaskPicker value={mask} onChange={chooseMask} />}
+          <RecordingNotice />
+          <BigButton onClick={start}><MicIcon /> {readCount > 0 ? "한 번 더 읽기" : "시작"}</BigButton>
         </div>
       )}
 
       {phase.t === "preparing" && <Loading text={phase.msg} />}
 
-      {phase.t === "calibrating" && (
-        <div className="space-y-3 text-center">
-          <div className="flex justify-center"><Lamb mood="sleep" size={110} /></div>
-          <p className="font-display text-3xl">눈을 감아 보세요</p>
-          <p className="text-stone-600">가면의 눈 구멍에 눈을 맞추고 감아요. &lsquo;띵&rsquo; 소리가 나면 녹음이 시작돼요.</p>
-          <EyeBadge state={eyeState} />
+      {phase.t === "recording" && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <p className="font-display text-lg text-rose-500">● 녹음 중</p>
+            <p className="font-display text-lg text-stone-500"><span className="tabular-nums text-bark">{remaining}</span>초 남았어요</p>
+          </div>
+          <VerseText body={info.body} reference={info.verse.reference} big />
+          <div className="h-3 overflow-hidden rounded-full bg-white" aria-hidden>
+            <div className="h-full rounded-full bg-meadow-400 transition-[width] duration-100" style={{ width: `${Math.round(level * 100)}%` }} />
+          </div>
+          <BigButton onClick={() => void finish(phase.attemptId)}>다 읽었어요</BigButton>
         </div>
       )}
 
-      {/* 카메라 화면 + 캐릭터 가면: 준비·녹음 중에만 (저장하지 않음). 얼굴은 가면이 가리고 눈 구멍으로 눈만 보인다. */}
+      {/* 카메라 화면 + 캐릭터 가면: 읽는 동안에만. 얼굴은 가면이 가리고 눈 구멍으로 눈만 보인다. */}
       <div
         ref={camBoxRef}
-        className={`relative mx-auto aspect-square w-64 max-w-full overflow-hidden rounded-[1.75rem] bg-stone-200 shadow-sm ${
-          phase.t === "calibrating" || (phase.t === "recording" && phase.camera) ? "block" : "hidden"
+        className={`relative mx-auto aspect-square w-36 max-w-full overflow-hidden rounded-[1.5rem] bg-stone-200 shadow-sm ${
+          phase.t === "recording" && phase.camera ? "block" : "hidden"
         }`}
       >
         <video ref={videoRef} playsInline muted className="absolute inset-0 h-full w-full -scale-x-100 object-cover" />
         <MaskOverlay id={mask} />
       </div>
 
-      {phase.t === "recording" && (
-        <div className="space-y-5">
-          <div className="flex flex-col items-center text-center">
-            <p className="mb-4 font-display text-lg text-rose-500">● 녹음 중</p>
-            <div className="relative grid h-32 w-32 place-items-center">
-              <span aria-hidden className="anim-ring absolute inset-0 rounded-full bg-rose-200" />
-              <span className="relative grid h-28 w-28 place-items-center rounded-full bg-white shadow-sm">
-                <span className="font-display text-5xl tabular-nums text-bark">{remaining}</span>
-              </span>
-            </div>
-            <p className="mt-2 font-display text-lg text-stone-500">초 남았어요</p>
-          </div>
-          <div className="h-3 overflow-hidden rounded-full bg-white" aria-hidden>
-            <div className="h-full rounded-full bg-meadow-400 transition-[width] duration-100" style={{ width: `${Math.round(level * 100)}%` }} />
-          </div>
-          {phase.camera ? (
-            <div className="space-y-2 text-center">
-              <p className="font-display text-2xl">눈을 감고 외워요</p>
-              <p className="text-stone-600">다 외웠으면 조용히 기다리면 끝나요.</p>
-              <EyeBadge state={eyeState} />
-            </div>
-          ) : (
-            <p className="text-center font-display text-2xl">외운 말씀을 말해 주세요</p>
-          )}
-          <RecordingNotice />
-          {!phase.camera && <BigButton onClick={() => void finish(phase.attemptId)}>다 외웠어요</BigButton>}
-        </div>
-      )}
-
-      {phase.t === "grading" && <Loading text="잘 외웠는지 확인하고 있어요…" />}
-
-      {phase.t === "eyes-opened" && (
-        <div className="space-y-3 text-center">
-          <div className="flex justify-center"><Lamb mood="oops" size={110} /></div>
-          <p className="font-display text-3xl">{phase.reason === "open" ? "눈을 떴어요!" : "얼굴이 잘 안 보였어요"}</p>
-          <p className="text-stone-600">
-            {phase.reason === "open" ? "눈을 감고 다시 도전해 볼까요?" : "얼굴이 화면에 나오게 하고 다시 도전해 볼까요?"}
-          </p>
-          <BigButton onClick={retry}>다시 도전</BigButton>
-        </div>
-      )}
+      {phase.t === "grading" && <Loading text="잘 읽었는지 확인하고 있어요…" />}
 
       {phase.t === "error" && (
         <div className="space-y-4">
@@ -413,24 +301,43 @@ export function TestRunner({ verseId }: { verseId: string }) {
         </div>
       )}
 
-      {phase.t === "result" && <Result r={phase.r} verseId={verseId} onRetry={retry} />}
+      {phase.t === "result" && <Result r={phase.r} required={required} onRetry={retry} />}
 
       <BibleSourceNote />
     </div>
   );
 }
 
-function EyeBadge({ state }: { state: EyeState | null }) {
-  if (!state) return null;
-  const map = {
-    closed: { text: "눈 감음 ✓", cls: "bg-green-100 text-green-800" },
-    open: { text: "눈을 떴어요", cls: "bg-rose-100 text-rose-700" },
-    "no-face": { text: "얼굴이 안 보여요", cls: "bg-stone-200 text-stone-700" },
-  }[state];
-  return <span className={`inline-block rounded-full px-4 py-1.5 font-display text-lg ${map.cls}`}>{map.text}</span>;
+/** 보고 읽을 말씀. 본문은 선생님이 입력한 그대로 보여 준다(줄바꿈 포함). */
+function VerseText({ body, reference, big = false }: { body: string; reference: string | null; big?: boolean }) {
+  return (
+    <div className="rounded-[1.75rem] border-2 border-honey-200 bg-honey-50 p-5 shadow-sm">
+      <p className={`whitespace-pre-line break-keep font-bold leading-relaxed text-bark ${big ? "text-[1.7rem]" : "text-2xl"}`}>{body}</p>
+      {reference && <p className="mt-3 text-right font-display text-lg text-honey-700">{reference}</p>}
+    </div>
+  );
 }
 
-function Result({ r, verseId, onRetry }: { r: SubmitRes; verseId: string; onRetry: () => void }) {
+/** 읽은 횟수: 동그라미 하나가 한 번 */
+function ReadProgress({ count, required }: { count: number; required: number }) {
+  const done = count >= required;
+  return (
+    <div className="rounded-[1.75rem] bg-white p-4 text-center shadow-sm">
+      <div className="flex flex-wrap justify-center gap-2" aria-hidden>
+        {Array.from({ length: required }, (_, i) => (
+          <span key={i} className={`grid h-9 w-9 place-items-center rounded-full font-display text-lg ${i < count ? "bg-meadow-600 text-white" : "bg-stone-100 text-stone-400"}`}>
+            {i < count ? "✓" : i + 1}
+          </span>
+        ))}
+      </div>
+      <p className="mt-2 font-display text-xl">
+        {done ? `${required}번 다 읽었어요! 더 읽어도 좋아요.` : `${required}번 중에 ${count}번 읽었어요`}
+      </p>
+    </div>
+  );
+}
+
+function Result({ r, required, onRetry }: { r: SubmitRes; required: number; onRetry: () => void }) {
   const [reference, setReference] = useState<string | null>(r.reference);
   const hasMistakes = r.segments.some((s) => s.status !== "ok");
 
@@ -439,24 +346,28 @@ function Result({ r, verseId, onRetry }: { r: SubmitRes; verseId: string; onRetr
       <div className="space-y-4">
         <div className="anim-pop rounded-[1.75rem] bg-white p-5 text-center shadow-sm">
           <div className="flex justify-center"><Lamb mood="hello" size={96} /></div>
-          <p className="mt-1 font-display text-2xl">아쉬워요! 조금만 더 해 봐요</p>
+          <p className="mt-1 font-display text-2xl">조금 더 또박또박 읽어 볼까요?</p>
+          <p className="mt-1 text-stone-600">이번에는 횟수에 넣지 못했어요. 한 번 더 읽어 봐요!</p>
           <ScoreBar score={r.scorePercent} threshold={r.thresholdPercent} />
         </div>
         <DiffView segments={r.segments} />
-        <BigButton onClick={onRetry}>다시 도전</BigButton>
-        <a href={`/verses/${verseId}/practice`} className={buttonClass("meadow")}>
-          연습하러 가기
-        </a>
+        <BigButton onClick={onRetry}>다시 읽기</BigButton>
       </div>
     );
   }
+
+  const need = r.requiredReads ?? required;
+  const count = r.readCount ?? 1;
+  const done = count >= need;
 
   return (
     <div className="space-y-4">
       <div className="anim-pop rounded-[1.75rem] border-2 border-honey-200 bg-honey-50 p-6 text-center shadow-sm">
         <div className="flex justify-center"><Lamb mood="happy" size={120} /></div>
-        <p className="font-display text-4xl text-honey-700">통과!</p>
-        <p className="mt-1 text-stone-600">맞힌 정도 {r.scorePercent}% · 정말 잘 외웠어요</p>
+        <p className="font-display text-4xl text-honey-700">{done ? "다 읽었어요!" : `${count}번 읽었어요!`}</p>
+        <p className="mt-1 text-stone-600">
+          {done ? `${need}번을 모두 채웠어요. 정말 잘했어요!` : `${need}번 중에 ${count}번 · ${need - count}번 더 읽으면 돼요`}
+        </p>
         {reference && (
           <p className="mx-auto mt-4 w-fit rounded-2xl bg-white px-5 py-2 font-display text-2xl text-bark shadow-sm">{reference}</p>
         )}
@@ -470,8 +381,8 @@ function Result({ r, verseId, onRetry }: { r: SubmitRes; verseId: string; onRetr
             ))}
           </ul>
         )}
-        {r.kind === "review" && r.talents.length === 0 && <p className="mt-3">다시 외웠어요! 정말 잘했어요.</p>}
       </div>
+      <ReadProgress count={count} required={need} />
 
       {/* 맞히기 결과(정답·보너스)를 보여 줘야 하므로 장·절이 공개된 뒤에도 남겨 둔다 */}
       {r.referenceGuessPending && r.passId && (
@@ -480,11 +391,12 @@ function Result({ r, verseId, onRetry }: { r: SubmitRes; verseId: string; onRetr
 
       {hasMistakes && (
         <details className="rounded-3xl bg-white p-4">
-          <summary className="cursor-pointer font-display text-lg">조금 다르게 말한 곳 보기</summary>
+          <summary className="cursor-pointer font-display text-lg">조금 다르게 읽은 곳 보기</summary>
           <div className="mt-3"><DiffView segments={r.segments} /></div>
         </details>
       )}
 
+      <BigButton onClick={onRetry}>한 번 더 읽기</BigButton>
       <a href="/verses" className={buttonClass("secondary")}>다른 말씀 보기</a>
       <a href="/me" className="block py-2 text-center font-display text-lg text-honey-700">내 달란트 보기</a>
     </div>
@@ -501,7 +413,7 @@ function ScoreBar({ score, threshold }: { score: number; threshold: number }) {
       </div>
       <div className="mt-2 flex justify-between text-sm text-stone-600">
         <span>맞힌 정도 <b className="font-display text-lg text-bark">{score}%</b></span>
-        <span className="text-meadow-800">통과하려면 {threshold}%</span>
+        <span className="text-meadow-800">{threshold}%가 넘으면 한 번!</span>
       </div>
     </div>
   );

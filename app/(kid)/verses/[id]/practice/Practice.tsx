@@ -100,7 +100,7 @@ export function Practice({ verseId }: { verseId: string }) {
       )}
       {last && (
         <a href={`/verses/${verseId}/test`} className={buttonClass("primary")}>
-          다 외웠어요! 테스트하러 가기
+          말씀 읽으러 가기
         </a>
       )}
 

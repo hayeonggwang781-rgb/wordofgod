@@ -29,7 +29,7 @@ export default async function VersesPage(props: PageProps<"/teacher/verses">) {
       </div>
       {sp.saved && <p className="text-sm text-green-700">말씀을 등록했습니다.</p>}
       {sp.deleted && <p className="text-sm text-green-700">말씀을 지웠습니다.</p>}
-      <p className="text-sm text-stone-600">전체 통과 기준: {Math.round(settings.default_threshold * 1000) / 10}%</p>
+      <p className="text-sm text-stone-600">읽기 인정 기준(전체): {Math.round(settings.default_threshold * 1000) / 10}%</p>
 
       {[...weeks.entries()].map(([week, list]) => (
         <section key={week}>
@@ -45,7 +45,7 @@ export default async function VersesPage(props: PageProps<"/teacher/verses">) {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-semibold">{v.reference_label}</span>
                     <span className="text-sm text-stone-600">
-                      {v.talent}달란트 · 기준 {v.pass_threshold != null ? `${Math.round(Number(v.pass_threshold) * 1000) / 10}%` : "전체"} · {v.translation}
+                      {v.required_reads ?? 3}번 읽기 · {v.talent}달란트 · 기준 {v.pass_threshold != null ? `${Math.round(Number(v.pass_threshold) * 1000) / 10}%` : "전체"} · {v.translation}
                     </span>
                   </div>
                   <p className="mt-1 line-clamp-2 text-sm text-stone-600">{v.body}</p>

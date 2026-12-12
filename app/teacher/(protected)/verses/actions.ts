@@ -25,6 +25,7 @@ const verseSchema = z
     verse_end: optionalInt,
     translation: z.string().trim().min(1, "번역본 이름을 적어 주세요.").max(40),
     source_label: z.string().trim().min(1, "출처 표시를 적어 주세요.").max(80),
+    required_reads: z.coerce.number().int().min(1, "읽는 횟수는 1~20번 사이로 적어 주세요.").max(20, "읽는 횟수는 1~20번 사이로 적어 주세요."),
     talent: z.coerce.number().int().min(0, "달란트는 0 이상이어야 합니다.").max(1000),
     threshold_percent: z.preprocess(
       (v) => (v === "" || v == null ? null : Number(v)),
@@ -57,6 +58,7 @@ function toRow(formData: FormData) {
       translation: v.translation,
       source_label: v.source_label,
       talent: v.talent,
+      required_reads: v.required_reads,
       pass_threshold: v.threshold_percent == null ? null : Math.round(v.threshold_percent * 10) / 1000,
       publish_week_start: week,
     },
@@ -102,7 +104,7 @@ export async function deleteVerse(_prev: ActionResult, formData: FormData): Prom
     .eq("verse_id", id.data);
   if (countError) return { ok: false, message: friendlyDbError(countError) };
   if ((count ?? 0) > 0) {
-    return { ok: false, message: "이미 통과한 아이가 있어 지울 수 없습니다. 통과 기록과 달란트를 지키기 위해서입니다." };
+    return { ok: false, message: "이미 읽은 아이가 있어 지울 수 없습니다. 읽은 기록과 달란트를 지키기 위해서입니다." };
   }
 
   const { error } = await supabase.from("verses").delete().eq("id", id.data);

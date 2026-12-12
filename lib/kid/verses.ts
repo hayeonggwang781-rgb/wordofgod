@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { currentWeekStart, formatWeekRange } from "@/lib/week";
 import type { AppSettingsRow } from "@/lib/types";
 
-/** 아이에게 보여 줄 말씀 1개. 통과 전에는 장·절(reference)이 없다. */
+/** 아이에게 보여 줄 말씀 1개. (장·절 맞히기 보너스가 켜져 있을 때만 장·절을 숨긴다) */
 export type KidVerseItem = {
   id: string;
   title: string; // "이번 주 말씀 1" / "지난 말씀"
@@ -11,7 +11,12 @@ export type KidVerseItem = {
   talent: number;
   weekLabel: string;
   isThisWeek: boolean;
+  /** 선생님이 정한 횟수만큼 다 읽었는지 */
   passed: boolean;
+  /** 지금까지 읽은 횟수(음성 인식으로 확인된 것만) */
+  readCount: number;
+  /** 선생님이 정한 읽기 횟수 */
+  requiredReads: number;
   reference: string | null; // 통과했고 장·절 맞히기 단계가 남지 않았을 때만
   guessPassId: string | null; // 장·절 맞히기가 남아 있으면 그 통과 id
 };
@@ -40,7 +45,7 @@ export async function loadKidVerses(
   const [{ data: verses, error }, { data: passes }, { data: refBonus }] = await Promise.all([
     admin
       .from("verses")
-      .select("id, body, talent, publish_week_start, reference_label, created_at")
+      .select("id, body, talent, required_reads, publish_week_start, reference_label, created_at")
       .lte("publish_week_start", week)
       .order("publish_week_start", { ascending: false })
       .order("created_at"),
@@ -60,7 +65,11 @@ export async function loadKidVerses(
   if (error) throw new Error("말씀을 불러오지 못했습니다.");
 
   const latestPass = new Map<string, PassLite>();
-  for (const p of (passes ?? []) as PassLite[]) if (!latestPass.has(p.verse_id)) latestPass.set(p.verse_id, p);
+  const readCounts = new Map<string, number>();
+  for (const p of (passes ?? []) as PassLite[]) {
+    if (!latestPass.has(p.verse_id)) latestPass.set(p.verse_id, p);
+    readCounts.set(p.verse_id, (readCounts.get(p.verse_id) ?? 0) + 1);
+  }
   const bonusDone = new Set((refBonus ?? []).map((r) => r.verse_id as string));
 
   const thisWeek: KidVerseItem[] = [];
@@ -70,6 +79,8 @@ export async function loadKidVerses(
     const guessPending =
       !!pass && settings.reference_bonus_enabled && !bonusDone.has(v.id) && !pass.reference_guessed_at;
     const isThisWeek = v.publish_week_start === week;
+    const readCount = readCounts.get(v.id) ?? 0;
+    const requiredReads = (v.required_reads as number) ?? 3;
     const list = isThisWeek ? thisWeek : past;
     list.push({
       id: v.id,
@@ -78,8 +89,11 @@ export async function loadKidVerses(
       talent: v.talent,
       weekLabel: formatWeekRange(v.publish_week_start),
       isThisWeek,
-      passed: !!pass,
-      reference: pass && !guessPending ? v.reference_label : null,
+      passed: readCount >= requiredReads,
+      readCount,
+      requiredReads,
+      // 읽기 화면에는 장·절도 함께 보여 준다. 장·절 맞히기 보너스가 켜져 있을 때만 맞히기 전까지 숨긴다.
+      reference: !settings.reference_bonus_enabled || (pass && !guessPending) ? v.reference_label : null,
       guessPassId: guessPending ? pass!.id : null,
     });
   }

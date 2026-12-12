@@ -23,6 +23,8 @@ export type VerseRow = {
   source_label: string;
   talent: number;
   pass_threshold: number | null;
+  /** 아이가 주일 전까지 소리 내어 읽어야 하는 횟수 */
+  required_reads: number;
   publish_week_start: string;
   created_at: string;
   updated_at: string;

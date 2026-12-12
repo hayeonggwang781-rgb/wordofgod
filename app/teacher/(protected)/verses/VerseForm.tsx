@@ -47,7 +47,7 @@ export function VerseForm({ verse, defaultWeek, defaultThresholdPercent, passCou
           <p className="mt-1 text-xs text-stone-500">글자 수(띄어쓰기·문장부호 제외): {letterCount}자</p>
           {verse && passCount > 0 && (
             <p className="mt-1 text-xs text-amber-700">
-              이미 {passCount}번 통과 기록이 있는 말씀입니다. 오타를 고칠 때만 본문을 바꿔 주세요.
+              이미 {passCount}번 읽은 기록이 있는 말씀입니다. 오타를 고칠 때만 본문을 바꿔 주세요.
             </p>
           )}
         </div>
@@ -88,13 +88,18 @@ export function VerseForm({ verse, defaultWeek, defaultThresholdPercent, passCou
           </div>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-4">
           <div>
-            <label className={labelClass} htmlFor="talent">외우면 받는 달란트</label>
+            <label className={labelClass} htmlFor="required_reads">읽어야 하는 횟수</label>
+            <input id="required_reads" name="required_reads" type="number" min={1} max={20} required defaultValue={verse?.required_reads ?? 3} className={inputClass} />
+            <p className="mt-1 text-xs text-stone-500">주일 전까지 소리 내어 읽을 횟수 (보통 3~5번)</p>
+          </div>
+          <div>
+            <label className={labelClass} htmlFor="talent">다 읽으면 받는 달란트</label>
             <input id="talent" name="talent" type="number" min={0} required defaultValue={verse?.talent ?? 1} className={inputClass} />
           </div>
           <div>
-            <label className={labelClass} htmlFor="threshold_percent">통과 기준 (%)</label>
+            <label className={labelClass} htmlFor="threshold_percent">읽기 인정 기준 (%)</label>
             <input
               id="threshold_percent"
               name="threshold_percent"
@@ -130,7 +135,7 @@ export function VerseForm({ verse, defaultWeek, defaultThresholdPercent, passCou
         >
           <input type="hidden" name="id" value={verse.id} />
           <SubmitButton variant="danger" pendingText="지우는 중…">말씀 삭제</SubmitButton>
-          <p className="mt-2 text-xs text-stone-500">통과한 아이가 있는 말씀은 지울 수 없습니다.</p>
+          <p className="mt-2 text-xs text-stone-500">읽은 기록이 있는 말씀은 지울 수 없습니다.</p>
           <FormMessage state={delState} />
         </form>
       )}

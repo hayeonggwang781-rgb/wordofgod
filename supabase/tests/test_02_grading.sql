@@ -9,6 +9,8 @@ insert into public.children (id, name, class_id, parental_consent)
 insert into public.verses (id, body, book, chapter, verse_start, talent, publish_week_start) values
   ('30000000-0000-0000-0000-000000000001', '자리표시 본문 하나', '요한복음', 3, 16, 3, public.kst_week_start(now())),
   ('30000000-0000-0000-0000-000000000002', '자리표시 본문 둘', '시편', 23, 1, 2, public.kst_week_start(now()) - 7);
+-- 아래 시나리오는 '한 번 읽으면 달란트' 기준으로 쓰여 있으므로 읽기 횟수를 1로 둔다(여러 번 읽기는 맨 아래에서 따로 검증)
+update public.verses set required_reads = 1;
 
 create or replace function pg_temp.new_attempt(p_verse uuid, p_deadline interval default interval '2 minutes') returns uuid
 language sql as $$
@@ -154,6 +156,28 @@ do $$ declare i int; ok boolean; begin
   for i in 1..3 loop ok := public.hit_rate_limit('login:1.2.3.4', 60, 3); end loop;
   perform pg_temp.assert(ok, 'third request allowed');
   perform pg_temp.assert(not public.hit_rate_limit('login:1.2.3.4', 60, 3), 'fourth request blocked');
+end $$;
+
+-- 10-2) 여러 번 읽기: 정한 횟수(3번)를 채워야 말씀 달란트를 받는다
+do $$
+declare a uuid; r jsonb; before int;
+begin
+  insert into public.verses (id, body, book, chapter, verse_start, talent, required_reads, publish_week_start) values
+    ('30000000-0000-0000-0000-000000000003', '자리표시 본문 셋', '잠언', 3, 5, 5, 3, public.kst_week_start(now()));
+  before := pg_temp.total();
+  a := pg_temp.new_attempt('30000000-0000-0000-0000-000000000003');
+  r := public.record_grade(a, 0.9, true, 'child/r1.webm', now());
+  perform pg_temp.assert((r->>'read_count')::int = 1 and (r->>'required_reads')::int = 3 and jsonb_array_length(r->'talents') = 0, 'read 1 of 3: no talent yet');
+  a := pg_temp.new_attempt('30000000-0000-0000-0000-000000000003');
+  r := public.record_grade(a, 0.9, true, 'child/r2.webm', now());
+  perform pg_temp.assert((r->>'read_count')::int = 2 and jsonb_array_length(r->'talents') = 0, 'read 2 of 3: no talent yet');
+  a := pg_temp.new_attempt('30000000-0000-0000-0000-000000000003');
+  r := public.record_grade(a, 0.9, true, 'child/r3.webm', now());
+  perform pg_temp.assert((r->>'read_count')::int = 3 and r->'talents' = '[{"reason":"verse","amount":5}]'::jsonb, 'read 3 of 3: talent granted');
+  a := pg_temp.new_attempt('30000000-0000-0000-0000-000000000003');
+  r := public.record_grade(a, 0.9, true, 'child/r4.webm', now());
+  perform pg_temp.assert((r->>'read_count')::int = 4 and jsonb_array_length(r->'talents') = 0, 'read 4: no double talent');
+  perform pg_temp.assert(pg_temp.total() = before + 5, 'talent once for the verse');
 end $$;
 
 -- 11) 아이 삭제 → 기록 모두 삭제

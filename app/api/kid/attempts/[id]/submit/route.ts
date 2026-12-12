@@ -24,18 +24,20 @@ type GradeRpc = {
   talents?: { reason: string; amount: number }[];
   reference_label?: string | null;
   reference_guess_pending?: boolean;
+  read_count?: number;
+  required_reads?: number;
 };
 
 /**
- * 녹음 제출 → 음성 인식 → 서버에서 채점.
- *  - 정답 본문은 서버에서만 다룬다.
- *  - 떨어진 녹음은 저장하지 않는다(메모리에서 채점 후 버림).
- *  - 통과한 녹음만 비공개 버킷에 저장(14일 뒤 예약 작업이 삭제).
+ * 읽은 녹음 제출 → 음성 인식 → 서버에서 말씀과 비교.
+ *  - 기준을 넘으면 '한 번 읽음'으로 센다.
+ *  - 기준에 못 미친 녹음은 저장하지 않는다(메모리에서 채점 후 버림).
+ *  - 읽은 것으로 확인된 녹음만 비공개 버킷에 저장(14일 뒤 예약 작업이 삭제).
  */
 export async function POST(req: NextRequest, ctx: RouteContext<"/api/kid/attempts/[id]/submit">) {
   const receivedAt = new Date();
   const { id } = await ctx.params;
-  if (!z.uuid().safeParse(id).success) return fail(404, "not_found", "도전 기록을 찾을 수 없어요.");
+  if (!z.uuid().safeParse(id).success) return fail(404, "not_found", "읽기 기록을 찾을 수 없어요.");
   const kid = await getKidContext();
   if (!kid) return unauthorized();
   const { admin, child } = kid;
@@ -45,11 +47,11 @@ export async function POST(req: NextRequest, ctx: RouteContext<"/api/kid/attempt
     .select("id, child_id, verse_id, status, deadline_at")
     .eq("id", id)
     .maybeSingle();
-  if (!attempt || attempt.child_id !== child.id) return fail(404, "not_found", "도전 기록을 찾을 수 없어요.");
-  if (attempt.status !== "started") return fail(409, "closed", "이미 채점한 도전이에요. 다시 도전해 주세요.");
+  if (!attempt || attempt.child_id !== child.id) return fail(404, "not_found", "읽기 기록을 찾을 수 없어요.");
+  if (attempt.status !== "started") return fail(409, "closed", "이미 확인한 녹음이에요. 다시 읽어 주세요.");
   if (receivedAt > new Date(attempt.deadline_at)) {
     await admin.from("attempts").update({ status: "expired" }).eq("id", id).eq("status", "started");
-    return fail(410, "expired", "시간이 지났어요. 다시 도전해 볼까요?");
+    return fail(410, "expired", "시간이 지났어요. 다시 읽어 볼까요?");
   }
 
   // ----- 녹음 파일 확인 -----
@@ -82,7 +84,7 @@ export async function POST(req: NextRequest, ctx: RouteContext<"/api/kid/attempt
   } catch (e) {
     console.error("[stt]", e instanceof SttError ? e.message : e);
     await admin.from("attempts").update({ status: "error" }).eq("id", id).eq("status", "started");
-    return fail(502, "stt_failed", "잘 듣지 못했어요. 잠시 뒤에 다시 도전해 볼까요?");
+    return fail(502, "stt_failed", "잘 듣지 못했어요. 잠시 뒤에 다시 읽어 볼까요?");
   }
 
   if (!transcript.replace(/[\s\p{P}]/gu, "")) {
@@ -103,7 +105,7 @@ export async function POST(req: NextRequest, ctx: RouteContext<"/api/kid/attempt
     if (upErr) {
       console.error("[upload]", upErr.message);
       await admin.from("attempts").update({ status: "error" }).eq("id", id).eq("status", "started");
-      return fail(500, "upload_failed", "저장하지 못했어요. 다시 도전해 볼까요?");
+      return fail(500, "upload_failed", "저장하지 못했어요. 다시 읽어 볼까요?");
     }
     // 영상은 설정이 켜져 있을 때만 저장한다. 영상 저장이 실패해도 통과는 그대로 인정한다.
     if (videoOk && settings.camera_check_enabled && settings.camera_video_enabled) {
@@ -127,8 +129,8 @@ export async function POST(req: NextRequest, ctx: RouteContext<"/api/kid/attempt
 
   if (rpcErr || !result || result.expired) {
     if (path) await admin.storage.from(RECORDINGS_BUCKET).remove(videoSaved ? [path, videoPathFor(path)] : [path]);
-    if (result?.expired) return fail(410, "expired", "시간이 지났어요. 다시 도전해 볼까요?");
-    if (rpcErr?.message?.includes("attempt_already_closed")) return fail(409, "closed", "이미 채점한 도전이에요.");
+    if (result?.expired) return fail(410, "expired", "시간이 지났어요. 다시 읽어 볼까요?");
+    if (rpcErr?.message?.includes("attempt_already_closed")) return fail(409, "closed", "이미 확인한 녹음이에요.");
     console.error("[record_grade]", rpcErr?.message);
     return fail(500, "server", "잠시 뒤에 다시 해 주세요.");
   }
@@ -148,5 +150,7 @@ export async function POST(req: NextRequest, ctx: RouteContext<"/api/kid/attempt
     talents: result.talents ?? [],
     reference: result.passed ? (result.reference_label ?? null) : null,
     referenceGuessPending: !!result.reference_guess_pending,
+    readCount: result.read_count ?? null,
+    requiredReads: result.required_reads ?? null,
   });
 }

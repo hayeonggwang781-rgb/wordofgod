@@ -22,12 +22,12 @@ export function SettingsForm({ s }: { s: AppSettingsRow }) {
   return (
     <form action={action} className="space-y-6">
       <section className="space-y-4 rounded-2xl bg-white p-4 shadow-sm">
-        <h2 className="font-semibold">채점</h2>
+        <h2 className="font-semibold">읽기 확인</h2>
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <label className={labelClass} htmlFor="t">전체 통과 기준 (%)</label>
+            <label className={labelClass} htmlFor="t">읽기 인정 기준 (%)</label>
             <input id="t" name="default_threshold_percent" type="number" step={0.1} min={50} max={100} defaultValue={Math.round(s.default_threshold * 1000) / 10} className={inputClass} />
-            <p className="mt-1 text-xs text-stone-500">말씀마다 따로 정한 기준이 있으면 그것이 먼저입니다. 100%가 아니면 글자 하나 정도 차이는 통과로 봅니다(짧은 말씀 보호).</p>
+            <p className="mt-1 text-xs text-stone-500">아이가 읽은 소리를 음성 인식으로 말씀과 비교해, 이 기준을 넘으면 한 번 읽은 것으로 셉니다. 말씀마다 따로 정한 기준이 있으면 그것이 먼저입니다.</p>
           </div>
           <div>
             <label className={labelClass} htmlFor="cap">아이당 하루 도전 상한</label>
@@ -49,26 +49,26 @@ export function SettingsForm({ s }: { s: AppSettingsRow }) {
       </section>
 
       <section className="space-y-4 rounded-2xl bg-white p-4 shadow-sm">
-        <h2 className="font-semibold">카메라 눈 감기 확인</h2>
+        <h2 className="font-semibold">카메라 (가면을 쓴 모습 영상)</h2>
         <Toggle
           name="camera_check_enabled"
-          label="테스트 중 눈을 감고 있는지 확인"
+          label="읽는 동안 카메라 사용"
           defaultChecked={s.camera_check_enabled}
-          help="눈을 감았는지는 아이 휴대폰 안에서만 판정합니다. 아이 화면에는 캐릭터 가면이 덮여 눈만 보입니다. 안경·조명·각도에 따라 틀릴 수 있어 너그럽게 판정합니다. 켜면 카메라를 허용하지 않은 아이는 테스트할 수 없습니다."
+          help="읽기 방식에서는 눈 감기 확인을 하지 않습니다. 아래 영상 저장을 쓰려면 켜 두세요. 아이 화면에는 캐릭터 가면이 덮여 눈만 보입니다. 카메라를 허용하지 않은 아이도 읽기는 할 수 있습니다(영상만 남지 않습니다)."
         />
         <Toggle
           name="camera_video_enabled"
           label="가면을 쓴 모습을 영상으로 저장 (선생님 확인용)"
           defaultChecked={s.camera_video_enabled}
-          help="위 확인이 켜져 있을 때만 동작합니다. 통과한 암송에 한해, 캐릭터 가면이 덮인 영상(눈만 보임)을 녹음과 함께 2주 동안 보관합니다. 얼굴 원본은 저장·전송하지 않습니다. 켜기 전에 부모님께 알리고 동의를 받으세요."
+          help="위 설정이 켜져 있을 때만 동작합니다. 읽은 것으로 확인된 녹음에 한해, 캐릭터 가면이 덮인 영상(눈만 보임)을 녹음과 함께 2주 동안 보관합니다. 얼굴 원본은 저장·전송하지 않습니다. 켜기 전에 부모님께 알리고 동의를 받으세요."
         />
       </section>
 
       <section className="space-y-4 rounded-2xl bg-white p-4 shadow-sm">
         <h2 className="font-semibold">보너스 달란트</h2>
         {([
-          ["review", "복습 달란트", "지난 주 말씀을 다시 통과하면 (말씀마다 일주일에 1번)", s.review_bonus_enabled, s.review_bonus_amount],
-          ["reference", "장·절 맞히기 보너스", "통과 직후 책·장·절을 맞히면 (말씀마다 1번)", s.reference_bonus_enabled, s.reference_bonus_amount],
+          ["review", "복습 달란트", "지난 주 말씀을 다시 읽으면 (말씀마다 일주일에 1번)", s.review_bonus_enabled, s.review_bonus_amount],
+          ["reference", "장·절 맞히기 보너스", "읽기 확인 직후 책·장·절을 맞히면 (말씀마다 1번)", s.reference_bonus_enabled, s.reference_bonus_amount],
           ["presentation", "주일 발표 보너스", "선생님이 '달란트' 화면에서 직접 줍니다 (말씀마다 1번)", s.presentation_bonus_enabled, s.presentation_bonus_amount],
         ] as const).map(([key, label, help, on, amount]) => (
           <div key={key} className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-3 last:border-0">

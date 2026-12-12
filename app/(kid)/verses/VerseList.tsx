@@ -15,6 +15,8 @@ type Item = {
   weekLabel: string;
   isThisWeek: boolean;
   passed: boolean;
+  readCount: number;
+  requiredReads: number;
   reference: string | null;
   guessPassId: string | null;
 };
@@ -26,13 +28,13 @@ function VerseCard({ v }: { v: Item }) {
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="font-display text-base text-honey-700">{v.title}</p>
-          <p className="mt-1 text-xl font-bold leading-snug">{v.passed && v.reference ? v.reference : `"${v.preview}"`}</p>
+          <p className="mt-1 text-xl font-bold leading-snug">{v.reference ?? `"${v.preview}"`}</p>
           {!v.isThisWeek && <p className="mt-0.5 text-xs text-stone-500">{v.weekLabel}</p>}
         </div>
         {v.passed ? (
           <span className="flex shrink-0 items-center gap-1 rounded-full bg-meadow-100 px-3 py-1.5 font-display text-base text-meadow-800">
             <span aria-hidden className="grid h-5 w-5 place-items-center rounded-full bg-meadow-600 text-xs text-white">✓</span>
-            외웠어요
+            다 읽었어요
           </span>
         ) : (
           <span className="flex shrink-0 items-center gap-1 rounded-full bg-honey-100 px-3 py-1.5 font-display text-base text-honey-900">
@@ -41,16 +43,26 @@ function VerseCard({ v }: { v: Item }) {
           </span>
         )}
       </div>
-      {!v.passed && <p className="mt-2 text-sm text-stone-600">이 말씀을 외우면 {v.talent}달란트를 받아요!</p>}
-      <div className="mt-4 grid grid-cols-2 gap-2">
-        {/* 연습 → 테스트는 전체 페이지 이동으로(연습 화면의 본문이 메모리에 남지 않게) */}
-        <a href={`/verses/${v.id}/practice`} className={buttonClass("meadow", "md")}>
-          연습하기
-        </a>
+      <div className="mt-3 flex flex-wrap items-center gap-1.5" aria-hidden>
+        {Array.from({ length: v.requiredReads }, (_, i) => (
+          <span key={i} className={`grid h-7 w-7 place-items-center rounded-full text-sm font-bold ${i < v.readCount ? "bg-meadow-600 text-white" : "bg-stone-100 text-stone-400"}`}>
+            {i < v.readCount ? "✓" : i + 1}
+          </span>
+        ))}
+      </div>
+      <p className="mt-2 text-sm text-stone-600">
+        {v.passed
+          ? `${v.requiredReads}번을 모두 읽었어요. 더 읽어도 좋아요!`
+          : `주일 전까지 ${v.requiredReads}번 읽어요. 지금 ${v.readCount}번 읽었어요.${v.talent > 0 ? ` 다 읽으면 ${v.talent}달란트!` : ""}`}
+      </p>
+      <div className="mt-4">
         <a href={`/verses/${v.id}/test`} className={buttonClass("primary", "md")}>
-          {v.passed ? "다시 도전" : "테스트하기"}
+          {v.readCount > 0 ? "한 번 더 읽기" : "말씀 읽기"}
         </a>
       </div>
+      <a href={`/verses/${v.id}/practice`} className="mt-2 block py-1 text-center text-sm text-stone-500 underline-offset-2 hover:underline">
+        외워 보고 싶은 친구는 여기 (하고 싶은 친구만)
+      </a>
       {v.guessPassId && (
         <Link href={`/verses/${v.id}/guess?pass=${v.guessPassId}`} className="mt-2 block rounded-2xl border-2 border-dashed border-honey-300 py-2.5 text-center font-display text-lg text-honey-700">
           장·절 맞히기 도전!
@@ -97,7 +109,7 @@ export function VerseList() {
       {data.past.length > 0 && (
         <section>
           <h2 className="mb-1 font-display text-xl">지난 말씀</h2>
-          <p className="mb-3 text-sm text-stone-500">지난 말씀도 외울 수 있어요. 다시 외워 보면 복습이 돼요.</p>
+          <p className="mb-3 text-sm text-stone-500">지난 말씀도 읽을 수 있어요. 다시 읽어 보면 복습이 돼요.</p>
           <ul className="space-y-3">{data.past.map((v) => <VerseCard key={v.id} v={v} />)}</ul>
         </section>
       )}

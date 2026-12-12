@@ -42,7 +42,7 @@ export default async function TeacherHome() {
     { label: "등록된 아이", value: `${children.count ?? 0}명`, href: "/teacher/children" },
     { label: "부모님 동의 없음", value: `${noConsent.count ?? 0}명`, href: "/teacher/children" },
     { label: "이번 주 말씀", value: `${verses.count ?? 0}개`, href: "/teacher/verses" },
-    { label: "이번 주 통과", value: `${passes.count ?? 0}건`, href: "/teacher/passes" },
+    { label: "이번 주 읽기", value: `${passes.count ?? 0}건`, href: "/teacher/passes" },
     { label: "3일 안에 지워질 녹음", value: `${expiring.count ?? 0}개`, href: "/teacher/recordings" },
   ];
   const cronAt = lastCron.data?.ran_at as string | undefined;

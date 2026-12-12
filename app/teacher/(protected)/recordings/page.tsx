@@ -7,9 +7,9 @@ import { RevokeButton } from "../passes/RevokeButton";
 
 export const metadata = { title: "녹음 듣기 · 말씀 암송" };
 
-// 요구사항 문구 그대로. 녹음 목록 위에 항상 보인다.
+// 녹음 목록 위에 항상 보인다. (2026-12-12 읽기 방식으로 바뀌며 "통과"를 "읽은"으로 고침)
 const RETENTION_NOTICE =
-  "녹음은 통과한 날부터 2주 뒤 자동으로 삭제됩니다. 확인이 필요한 녹음은 그 전에 들어 주세요. 통과 기록과 달란트는 그대로 남습니다.";
+  "녹음은 읽은 날부터 2주 뒤 자동으로 삭제됩니다. 확인이 필요한 녹음은 그 전에 들어 주세요. 읽은 기록과 달란트는 그대로 남습니다.";
 
 type Row = {
   id: string;
@@ -56,11 +56,10 @@ export default async function RecordingsPage() {
                 </p>
                 <p className="text-sm text-stone-600">
                   {r.verse?.reference_label}
-                  {r.kind === "review" && <span className="ml-1 rounded bg-sky-100 px-1.5 text-xs text-sky-800">복습</span>}
                   <span className="ml-2">{percent(r.score)}</span>
                 </p>
                 <p className="text-xs text-stone-500">
-                  {formatKstDateTime(r.passed_at)} 통과 ·{" "}
+                  {formatKstDateTime(r.passed_at)} 읽음 ·{" "}
                   <span className={left <= 2 ? "font-semibold text-red-700" : ""}>{daysLeftLabel(left)}</span>
                 </p>
               </div>
