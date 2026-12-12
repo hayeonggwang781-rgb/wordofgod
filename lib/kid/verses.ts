@@ -42,13 +42,16 @@ export async function loadKidVerses(
   settings: AppSettingsRow,
 ): Promise<{ thisWeek: KidVerseItem[]; past: KidVerseItem[] }> {
   const week = currentWeekStart();
-  const [{ data: verses, error }, { data: passes }, { data: refBonus }] = await Promise.all([
+  const verseQuery = (columns: string) =>
     admin
       .from("verses")
-      .select("id, body, talent, required_reads, publish_week_start, reference_label, created_at")
+      .select(columns)
       .lte("publish_week_start", week)
       .order("publish_week_start", { ascending: false })
-      .order("created_at"),
+      .order("created_at");
+  type VerseLite = { id: string; body: string; talent: number; required_reads?: number; publish_week_start: string; reference_label: string };
+  const [first, { data: passes }, { data: refBonus }] = await Promise.all([
+    verseQuery("id, body, talent, required_reads, publish_week_start, reference_label, created_at"),
     admin
       .from("passes")
       .select("id, verse_id, kind, passed_at, reference_guessed_at, revoked_at")
@@ -62,7 +65,10 @@ export async function loadKidVerses(
       .eq("reason", "reference_bonus")
       .is("revoked_at", null),
   ]);
-  if (error) throw new Error("말씀을 불러오지 못했습니다.");
+  // DB에 읽기 횟수 칸(required_reads)이 아직 없으면(변경 SQL 실행 전) 그 칸 없이 다시 읽고 기본 3번으로 본다
+  const res = first.error ? await verseQuery("id, body, talent, publish_week_start, reference_label, created_at") : first;
+  if (res.error) throw new Error("말씀을 불러오지 못했습니다.");
+  const verses = (res.data ?? []) as unknown as VerseLite[];
 
   const latestPass = new Map<string, PassLite>();
   const readCounts = new Map<string, number>();
@@ -74,13 +80,13 @@ export async function loadKidVerses(
 
   const thisWeek: KidVerseItem[] = [];
   const past: KidVerseItem[] = [];
-  for (const v of verses ?? []) {
+  for (const v of verses) {
     const pass = latestPass.get(v.id);
     const guessPending =
       !!pass && settings.reference_bonus_enabled && !bonusDone.has(v.id) && !pass.reference_guessed_at;
     const isThisWeek = v.publish_week_start === week;
     const readCount = readCounts.get(v.id) ?? 0;
-    const requiredReads = (v.required_reads as number) ?? 3;
+    const requiredReads = v.required_reads ?? 3;
     const list = isThisWeek ? thisWeek : past;
     list.push({
       id: v.id,
